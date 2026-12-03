@@ -9,7 +9,7 @@
 *{box-sizing:border-box}
 :root{--bg:#1e1e1e;--panel:#252526;--bar:#323639;--stage:#525659;--edge:#8a8a8a;--accent:#0e639c}
 body{margin:0;font-family:system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,2fr) auto minmax(0,3fr);height:100dvh;background:var(--bg);color:#fff}
-.top{background:var(--panel);padding:8px 10px;display:flex;flex-direction:column;gap:8px}
+.top{background:var(--panel);padding:8px 10px;display:flex;flex-direction:column;gap:8px;max-height:60dvh;overflow:auto}
 summary{font-size:12px;cursor:pointer;padding:4px 0}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:11px;padding-top:6px}
 .grid input{width:100%;background:#111;color:#fff;border:1px solid var(--edge);padding:4px;font-size:16px}
@@ -30,7 +30,9 @@ summary{font-size:12px;cursor:pointer;padding:4px 0}
 .pgap{display:block;column-span:all;user-select:none}
 #paper,#marks{position:absolute;inset:0;pointer-events:none}
 #paper>*{position:absolute;width:210mm;height:297mm;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}
-#marks>*{position:absolute}
+#marks>*{position:absolute;pointer-events:auto;cursor:text}
+#marks [contenteditable]:focus{outline:2px solid #0b62c4;outline-offset:-2px}
+.pn{white-space:nowrap}
 #src{display:block;width:100%;height:100%;min-height:100%;background:#111;color:#ddd;border:1px solid var(--edge);font-family:ui-monospace,monospace;font-size:13px;padding:8px;resize:none}
 [hidden]{display:none!important}
 .bar{background:var(--bar);padding:4px 10px;font-size:12px;display:flex;justify-content:space-between}
@@ -58,9 +60,12 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:none}
       <label>Luft over (mm)<input id="fg" type="number" inputmode="decimal" value="6"></label>
       <label><span id="lml">Indre (mm)</span><input id="ml" type="number" inputmode="decimal" value="15"></label>
       <label><span id="lmr">Ytre (mm)</span><input id="mr" type="number" inputmode="decimal" value="25"></label>
+      <label>Enker/horunger (linjer)<input id="wo" type="number" inputmode="numeric" min="0" max="5" value="2"></label>
     </div>
     <label class="chk"><input id="mirror" type="checkbox" checked> Venstre- og høyresider (speilvendte marger)</label>
     <label class="chk"><input id="first1" type="checkbox" checked> Egen topp- og bunntekst på side 1</label>
+    <label class="chk"><input id="keepH" type="checkbox" checked> Hold overskrift sammen med neste avsnitt</label>
+    <label class="chk"><input id="keepP" type="checkbox"> Hold avsnitt samlet (del aldri et avsnitt)</label>
     <label class="chk"><input id="bleed" type="checkbox" checked> Topp- og bunntekst fyller ut til papirkanten</label>
   </details>
   <div class="tools" role="toolbar" aria-label="Formatering" aria-controls="ed">
@@ -121,15 +126,20 @@ ${para(6)}
 <h2>Kapittel 3</h2>
 ${para(5)}`;
 
+const on = id => $(id).checked;
+
 // Én kilde for innholdsstilen: brukes både i editoren (#ed) og i forhåndsvisningen (main)
 const contentCss = s => `
   ${s} { font-family:'Inter',sans-serif; font-size:10.5pt; line-height:1.5; }
   ${s} h1, ${s} h2, ${s} h3 { break-after:avoid; }
   ${s} img { max-width:100%; break-inside:avoid; }
-  ${s} hr.pb { break-after:page; border:0; margin:0; height:0; }`;
+  ${s} hr.pb { break-after:page; border:0; margin:0; height:0; }
+  /* marg øverst i en spalteblokk skyver bare første spalte ned, så spaltene starter ulikt */
+  ${s} [style*="column-count"] > :first-child, ${s} [style*="column-span"] + * { margin-top:0; }
+  ${s} [style*="column-count"] > :last-child { margin-bottom:0; }` + (on('keepP') ? `
+  ${s} p, ${s} li { break-inside:avoid; }` : '');
 
 const MM = 96 / 25.4, GAP = 14;
-const on = id => $(id).checked;
 // Venstre og høyre marg for side n. Speilvendt: oddetallssider er høyresider, med indre marg til venstre
 const side = n => on('mirror') && n % 2 === 0 ? { l: v('mr'), r: v('ml') } : { l: v('ml'), r: v('mr') };
 const topH = () => v('mt') + v('hh') + v('hg'), botH = () => v('fg') + v('fh') + v('mb');
@@ -137,12 +147,15 @@ const topH = () => v('mt') + v('hh') + v('hg'), botH = () => v('fg') + v('fh') +
 const shift = () => on('mirror') ? Math.abs(v('ml') - v('mr')) : 0;
 const colX = () => on('mirror') ? Math.max(v('ml'), v('mr')) : v('ml');
 
-const hdr = first => first
-  ? `<div class="hd first"><span class="logo">B</span><span><strong>BEDRIFT AS</strong><br>Avtale og rapport 2026 &bull; Forside</span><span class="r">Konfidensielt<br>Ref. 2026-0142</span></div>`
-  : `<div class="hd"><span class="logo">B</span><span><strong>BEDRIFT AS</strong><br>Avtale og rapport 2026</span><span class="r">Ref. 2026-0142<br>03.12.2026</span></div>`;
-const ftr = (pnum, first) => first
-  ? `<div class="ft first"><span>Bedrift AS &bull; Storgata 1, 0155 Oslo &bull; Telefon 22 00 00 00<br>Org.nr. 999 999 999 MVA &bull; post@bedrift.example &bull; www.bedrift.example</span><span class="r">${pnum}</span></div>`
-  : `<div class="ft"><span>Bedrift AS &bull; Storgata 1, 0155 Oslo<br>Org.nr. 999 999 999 MVA &bull; post@bedrift.example</span><span class="r">${pnum}</span></div>`;
+// Maler for topp- og bunntekst. .pn er sidetallet: fylles av editoren, og av CSS-tellere i forhåndsvisningen
+const PN = '<span class="pn" contenteditable="false"></span>';
+const tpl = {
+  h: `<span class="logo">B</span><span><strong>BEDRIFT AS</strong><br>Avtale og rapport 2026</span><span class="r">Ref. 2026-0142<br>03.12.2026</span>`,
+  f: `<span>Bedrift AS &bull; Storgata 1, 0155 Oslo<br>Org.nr. 999 999 999 MVA &bull; post@bedrift.example</span><span class="r">${PN}</span>`,
+  h1: `<span class="logo">B</span><span><strong>BEDRIFT AS</strong><br>Avtale og rapport 2026 &bull; Forside</span><span class="r">Konfidensielt<br>Ref. 2026-0142</span>`,
+  f1: `<span>Bedrift AS &bull; Storgata 1, 0155 Oslo &bull; Telefon 22 00 00 00<br>Org.nr. 999 999 999 MVA &bull; post@bedrift.example &bull; www.bedrift.example</span><span class="r">${PN}</span>`
+};
+const band = t => `<div class="${t[0] === 'h' ? 'hd' : 'ft'}${t[1] ? ' first' : ''}">${tpl[t]}</div>`;
 
 // inner=true: stil for forhåndsvisningen, der boksen må trekkes ut av margboksen med negative marger
 function chromeCss(inner) {
@@ -159,7 +172,8 @@ function chromeCss(inner) {
   .hd .r, .ft .r { margin-left:auto; text-align:right; }
   .hd.first { background:#0b3a6b; color:#fff; border-bottom-color:#f2b705; }
   .hd.first .logo { background:#f2b705; color:#0b3a6b; }
-  .ft.first { background:#e3f4e1; color:#1d4d1a; border-top-color:#2e8b27; }` + (on('mirror') ? `
+  .ft.first { background:#e3f4e1; color:#1d4d1a; border-top-color:#2e8b27; }` + (inner ? `
+  .pn::after { content:"Side " counter(page) " av " counter(pages); }` : '') + (on('mirror') ? `
   /* venstresider: sidetall og referanse ytterst */
   ${even} .hd, ${even} .ft { flex-direction:row-reverse; text-align:right; }
   ${even} .hd .r, ${even} .ft .r { margin:0 auto 0 0; text-align:left; }` : '') + (inner && on('bleed') ? out('.pagedjs_page', side(1)) + (on('mirror') ? out('.pagedjs_left_page', side(2)) : '') + `
@@ -220,32 +234,51 @@ function paginate() {
 
 // Ark, topptekst og bunntekst tegnes i egne lag under og over teksten, så de aldri havner i dokumentet
 function drawChrome() {
-  marks.textContent = ''; paper.textContent = '';
+  paper.textContent = '';
   if (sheet.hidden) return;
   const box = sheet.getBoundingClientRect(), k = scale();
   const tops = [0];
   ed.querySelectorAll('.pgap').forEach(g => tops.push((g.getBoundingClientRect().top - box.top) / k + +g.dataset.rest + botH() * MM + GAP));
-  const tot = tops.length, full = on('bleed');
+  const tot = tops.length, full = on('bleed'), seen = new Set();
   const mt = v('mt'), mb = v('mb'), hh = v('hh'), fh = v('fh');
   tops.forEach((top, j) => {
     const n = j + 1, s = side(n), x = colX() - s.l;
     const pg = document.createElement('div');
     pg.style.top = top + 'px'; pg.style.left = x + 'mm';
     paper.append(pg);
-    const band = (y, h, html, pad) => {
-      const d = document.createElement('div');
-      if (on('mirror') && n % 2 === 0) d.className = 'even';
+    const draw = (kind, y, h, pad) => {
+      const t = kind + (on('first1') && n === 1 ? '1' : ''), key = kind + n;
+      let d = marks.querySelector(`[data-k="${key}"]`);
+      if (!d) { d = document.createElement('div'); d.dataset.k = key; marks.append(d); }
+      seen.add(d);
+      d.className = on('mirror') && n % 2 === 0 ? 'even' : '';
       d.style.cssText = `top:${top + y * MM}px;height:${h}mm;left:${full ? x : x + s.l}mm;width:${full ? 210 : 210 - s.l - s.r}mm`;
-      d.innerHTML = html;
+      // boksen det skrives i røres ikke, ellers mister den markøren
+      if (d.dataset.t !== t || !d.contains(document.activeElement)) {
+        d.dataset.t = t; d.innerHTML = band(t);
+        d.firstChild.contentEditable = 'true';
+        d.firstChild.setAttribute('role', 'textbox');
+        d.firstChild.setAttribute('aria-label', (kind === 'h' ? 'Topptekst' : 'Bunntekst') + (t[1] ? ', side 1' : ''));
+      }
+      d.querySelectorAll('.pn').forEach(e => e.textContent = `Side ${n} av ${tot}`);
       // utfallende: boksen dekker også margen utenfor, helt ut til papirkanten
-      if (full) d.firstChild.style.padding = pad;
-      marks.append(d);
+      d.firstChild.style.padding = full ? pad : '';
     };
-    const first = on('first1') && n === 1;
-    band(full ? 0 : mt, full ? mt + hh : hh, hdr(first), `${mt}mm ${s.r}mm 0 ${s.l}mm`);
-    band(297 - mb - fh, full ? fh + mb : fh, ftr(`Side ${n} av ${tot}`, first), `0 ${s.r}mm ${mb}mm ${s.l}mm`);
+    draw('h', full ? 0 : mt, full ? mt + hh : hh, `${mt}mm ${s.r}mm 0 ${s.l}mm`);
+    draw('f', 297 - mb - fh, full ? fh + mb : fh, `0 ${s.r}mm ${mb}mm ${s.l}mm`);
   });
+  [...marks.children].forEach(d => seen.has(d) || d.remove());
 }
+
+// Skriving i en topp- eller bunntekst lagres i malen og slår gjennom på alle sider
+marks.addEventListener('input', e => {
+  const d = e.target.closest('[data-k]'); if (!d) return;
+  const c = d.firstChild.cloneNode(true);
+  c.querySelectorAll('.pn').forEach(x => x.textContent = '');
+  c.querySelectorAll('[style]').forEach(x => x.style.padding = '');
+  tpl[d.dataset.t] = c.innerHTML;
+  drawChrome(); sched();
+});
 
 // Dokumentet uten sidemellomrom; med merk=true nummereres elementene for forhåndsvisningen
 function cleanHtml(merk) {
@@ -278,7 +311,6 @@ function buildHtml(id) {
     .h { position:running(h); } .h1 { position:running(h1); }
     .f { position:running(f); } .f1 { position:running(f1); }
     .h, .h1 { height:${v('hh')}mm; } .f, .f1 { height:${v('fh')}mm; }
-    .pnum::after { content: "Side " counter(page) " av " counter(pages); }
     .pagedjs_margin-top, .pagedjs_margin-bottom { grid-template-columns:0 1fr 0 !important; }
     .pagedjs_margin-content, .h, .h1, .f, .f1 { width:100%; }
     /* Topptekst under toppmargen og bunntekst under luften, som i editoren */
@@ -290,9 +322,9 @@ function buildHtml(id) {
   <script>window.PagedConfig={auto:false};<\/script>
   <script src="https://unpkg.com/pagedjs@0.4.3/dist/paged.polyfill.js"><\/script>
   </head><body>
-  <div class="h">${hdr()}</div>
-  <div class="f">${ftr('<span class="pnum"></span>')}</div>
-  ${on('first1') ? `<div class="h1">${hdr(true)}</div><div class="f1">${ftr('<span class="pnum"></span>', true)}</div>` : ''}
+  <div class="h">${band('h')}</div>
+  <div class="f">${band('f')}</div>
+  ${on('first1') ? `<div class="h1">${band('h1')}</div><div class="f1">${band('f1')}</div>` : ''}
   <main>${cleanHtml(true)}</main>
   <script>
     const fit = () => {
@@ -303,6 +335,69 @@ function buildHtml(id) {
       p.style.marginBottom = s < 1 ? -p.offsetHeight * (1 - s) + 'px' : '';
     };
     addEventListener('resize', fit);
+    // Paged.js kjenner ikke widows/orphans. Her flyttes bruddet opp før sidens overløp klippes av.
+    const WO = ${Math.round(v('wo'))}, KEEP = ${on('keepH')};
+    // Linjer telles i dokumentrekkefølge: Paged.js legger overløpet i en nabospalte, så y-verdiene starter på nytt der
+    const countLines = r => {
+      let n = 0, prev = null;
+      for (const c of r.getClientRects()) { if (!c.width) continue; if (prev === null || Math.abs(c.top - prev) > 3) n++; prev = c.top; }
+      return n;
+    };
+    const posAtLine = (b, line) => {
+      const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), r = document.createRange();
+      let idx = -1, prev = null;
+      for (let n; (n = w.nextNode());) for (let i = 0; i < n.length; i++) {
+        r.setStart(n, i); r.setEnd(n, i + 1);
+        const c = r.getClientRects()[0];
+        if (!c || !c.width) continue;
+        if (prev === null || Math.abs(c.top - prev) > 3) idx++;
+        prev = c.top;
+        if (idx === line) return { n, i };
+      }
+    };
+    const firstOnPage = (e, root) => {
+      for (; e && e !== root; e = e.parentElement)
+        for (let p = e.previousSibling; p; p = p.previousSibling) if (p.nodeType === 1 || p.textContent.trim()) return false;
+      return true;
+    };
+    class Brudd extends Paged.Handler {
+      afterParsed(parsed) { this.src = parsed; }
+      onOverflow(overflow, rendered) {
+        if (!overflow || (WO < 2 && !KEEP)) return;
+        const c = overflow.startContainer, o = overflow.startOffset;
+        let b, cut;
+        if (c.nodeType === 3) {
+          b = c.parentElement;
+          while (b && b !== rendered && getComputedStyle(b).display.startsWith('inline')) b = b.parentElement;
+          if (!b || b === rendered || !rendered.contains(b) || b.closest('[style*="column-count"]')) return;
+          const r = document.createRange();
+          r.selectNodeContents(b); const total = countLines(r);
+          r.setEnd(c, o); const L = countLines(r);
+          if (L > 0) {
+            if (WO < 2) return;
+            // er resten av avsnittet ikke lagt ut ennå, er antall linjer etter bruddet ukjent
+            const src = this.src && this.src.querySelector('[data-ref="' + b.dataset.ref + '"]');
+            const whole = !src || src.textContent.trimEnd().endsWith(b.textContent.trimEnd().slice(-30));
+            const after = whole ? total - L : 99;
+            let keep = after < WO ? L - (WO - after) : L;
+            if (keep < WO) keep = 0;
+            if (keep === L) return;
+            if (keep > 0) { cut = posAtLine(b, keep); if (!cut) return; }
+          } else if (!KEEP) return;
+        } else {
+          b = c.childNodes[o];
+          if (!KEEP || !b || b.nodeType !== 1 || getComputedStyle(b).display.startsWith('inline')) return;
+        }
+        const r = overflow.cloneRange();
+        if (cut) { r.setStart(cut.n, cut.i); return r; }
+        const moved = c.nodeType === 3 && o > 0;
+        let s = b;
+        if (KEEP) while (s.previousElementSibling && /^H[1-6]$/.test(s.previousElementSibling.tagName)) s = s.previousElementSibling;
+        if ((s === b && !moved) || firstOnPage(s, rendered)) return;
+        r.setStartBefore(s); return r;
+      }
+    }
+    Paged.registerHandlers(Brudd);
     (async()=>{
       try {
         // fontene lastes først når de er i bruk, så tving dem før fonts.ready
@@ -357,11 +452,35 @@ window.addEventListener('message', e => {
 });
 
 const INSERT = {
-  cols: () => `<div style="column-count:2;column-gap:8mm;text-align:justify;">${para(2)}</div><p><br></p>`,
   img: () => IMG,
   pb: () => '<hr class="pb"><p><br></p>',
   lorem: () => para(1)
 };
+
+// Legger markerte avsnitt i to spalter, eller tar dem ut igjen hvis markøren står i en spalteblokk
+function toggleCols() {
+  const sel = getSelection(); if (!sel.rangeCount) return;
+  const r = sel.getRangeAt(0), pos = [r.startContainer, r.startOffset, r.endContainer, r.endOffset];
+  const inside = (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement).closest('#ed [style*="column-count"]');
+  if (inside) inside.replaceWith(...inside.childNodes);
+  else {
+    // nærmeste blokk rett under #ed; blanke tekstnoder mellom blokkene hoppes over
+    const top = (n, o, fwd) => {
+      if (n === ed) n = ed.childNodes[Math.min(o, ed.childNodes.length - 1)];
+      while (n && n.parentNode !== ed) n = n.parentNode;
+      while (n && n.nodeType === 3 && !n.textContent.trim()) n = fwd ? n.nextSibling : n.previousSibling;
+      return n;
+    };
+    const a = top(pos[0], pos[1], true), b = top(pos[2], pos[3], false);
+    if (!a || !b || !(a === b || a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+    const w = document.createElement('div');
+    w.style.cssText = 'column-count:2;column-gap:8mm;text-align:justify';
+    a.before(w);
+    for (let n = a, next; n; n = next) { next = n === b ? null : n.nextSibling; w.append(n); }
+  }
+  // flytting av noder nullstiller markeringen, så den settes tilbake
+  try { sel.setBaseAndExtent(pos[0], pos[1], pos[2], pos[3]); } catch {}
+}
 
 document.querySelector('.tools').addEventListener('mousedown', e => {
   // behold markeringen i editoren når en knapp trykkes
@@ -369,14 +488,21 @@ document.querySelector('.tools').addEventListener('mousedown', e => {
 });
 document.querySelector('.tools').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.id === 'srcBtn' || !src.hidden) return;
-  if (!ed.contains(getSelection().anchorNode)) {
+  const at = getSelection().anchorNode;
+  if (marks.contains(at)) {
+    // i topp- og bunntekst gir bare tegnformatering mening
+    if (b.dataset.cmd) { document.execCommand(b.dataset.cmd); at.parentElement.closest('[data-k]').firstChild.dispatchEvent(new Event('input', { bubbles: true })); }
+    return;
+  }
+  if (!ed.contains(at)) {
     ed.focus();
     getSelection().selectAllChildren(ed); getSelection().collapseToEnd();
   }
   if (b.dataset.cmd) document.execCommand(b.dataset.cmd);
   else if (b.dataset.block) document.execCommand('formatBlock', false, b.dataset.block);
+  else if (b.dataset.ins === 'cols') toggleCols();
   else if (b.dataset.ins) document.execCommand('insertHTML', false, INSERT[b.dataset.ins]());
-  sched();
+  paginate(); sched();
 });
 
 $('srcBtn').addEventListener('click', () => {
