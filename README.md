@@ -198,6 +198,48 @@ En sandkasse-iframe som ligger utenfor det synlige vinduet, får ikke animasjons
 
 PDF-motoren trenger ikke Paged.js, så JavaScript kan være avslått i konverteringen.
 
+## Lokalt mediebibliotek for bilder og webfonter
+
+En idé under vurdering: et lite, lokalt bibliotek for bilder og webfonter, slik at dokumentene ikke henter noe fra andre nettsteder. Dette er en vurdering, ikke noe poc-en har bygget eller testet.
+
+### Hva det gir
+
+- **Enkel CSP.** `img-src` og `font-src` kan peke på én kjent kilde. Poc-en trenger i dag `data:` og `https:` for bilder og Google for fonter.
+- **Samme filer overalt.** Editor, forhåndsvisning og Syncfusion bruker nøyaktig samme fontfil. Det er en forutsetning for like sideskift.
+- **Kjent fontliste.** Biblioteket vet hvilke vekter og kursiver som finnes. Da kan appen laste akkurat dem før den måler, i stedet for å be om vekter som kanskje ikke finnes.
+- **Personvern.** Ingen oppslag mot Google Fonts fra brukerens nettleser.
+
+### Ting å tenke på tidlig
+
+- **Sandkasse og CORS.** En sandkasse-iframe har ingen opprinnelse, så fontforespørsler derfra regnes som kryssopprinnelse, også mot egen server. Fontfilene må sendes med `Access-Control-Allow-Origin`, og CSP-en i iframen må navngi verten; `'self'` treffer ikke. Bilder trenger ikke CORS for å vises.
+- **Versjoner av fonter.** Byttes en fontfil ut, flytter sideskiftene seg i gamle dokumenter. Fonter bør være uforanderlige, med ny versjon som ny fil.
+- **Bildemål.** Lagre bredde og høyde og sett dem som attributter på `<img>`. Da er plassen kjent før bildet er lastet, og en største høyde lik tekstfeltet på siden kan håndheves.
+- **Tilgang for Syncfusion.** PDF-motoren må nå de samme filene. Ligger biblioteket bak innlogging, må den hente fra disk eller ha egen tilgang.
+- **Fontlisenser.** Fontene fra Google Fonts kan legges på egen server. Fonter kunder laster opp selv, må ha lisens for web og for innbygging i PDF.
+
+### SVG kan inneholde skript
+
+SVG er et XML-format, ikke et rent bildeformat. En SVG-fil kan inneholde `<script>`, hendelsesattributter som `onload`, lenker med `javascript:` og `<foreignObject>` med vanlig HTML.
+
+| Hvordan SVG-en brukes | Kjører skript? |
+| --- | --- |
+| `<img src="fil.svg">` eller CSS-bakgrunn | Nei |
+| Filen åpnes direkte i nettleseren (egen fane, lenke, nedlasting som vises) | Ja, med opprinnelsen til serveren den ligger på |
+| SVG limt rett inn i HTML-en (`<svg>…</svg>`) | Ja |
+| `<object>`, `<embed>` eller `<iframe>` | Ja |
+
+Faren ligger altså ikke i å *vise* bildet i et dokument, men i at filen ligger i et arkiv på appens egen adresse. Åpner noen den direkte, kjører skriptet som om det var appens egen kode.
+
+Mulige tiltak, gjerne flere samtidig:
+
+- **Rens ved opplasting**, med et bibliotek laget for SVG. Fjern skript, hendelsesattributter, `javascript:`-lenker og `<foreignObject>`.
+- **Gjør om til punktgrafikk** (PNG) ved opplasting, hvis vektorformatet ikke trengs.
+- **Tillat SVG bare som `<img>`**, aldri limt inn i dokumentets HTML.
+- **Server filene trygt:** `Content-Security-Policy: sandbox` (eller `script-src 'none'`) og `X-Content-Type-Options: nosniff` på svarene, eventuelt `Content-Disposition: attachment`.
+- **Eget domene for brukerinnhold**, slik at en fil som likevel kjører skript, ikke har appens opprinnelse.
+
+Poc-en bruker SVG som `data:`-adresser i `<img>` til testbildene. Der kjører ingen skript.
+
 ## Der Paged.js og Blink trolig skiller lag
 
 Dette er steder der poc-en har vist hva Paged.js gjør, og der Blinks utskriftsmotor etter all sannsynlighet gjør noe annet. Ingen av dem er bekreftet mot en ekte PDF.
