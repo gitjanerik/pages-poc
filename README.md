@@ -4,13 +4,23 @@ Proof of concept: en editor i nettleseren som viser dokumentet som ferdige A4-si
 
 Prøv den: https://gitjanerik.github.io/pages-poc/
 
-Alt ligger i én fil, `index.html`, uten byggesteg. Paged.js 0.4.3 og fonten Inter lastes fra CDN.
+Alt ligger i én fil, `index.html`, uten byggesteg. Paged.js 0.4.3 og webfontene lastes fra CDN.
 
 ## Konklusjon
 
 Det lar seg gjøre å redigere i en visning som ser ut som de ferdige sidene, og få den til å følge Paged.js linje for linje. Forhåndsvisningen blir da en kontroll, ikke stedet man må se for å forstå dokumentet.
 
 Det som **ikke** er bevist, er selve målet: at Syncfusion bryter sidene på samme sted som Paged.js. Ingen PDF fra Syncfusion er sammenlignet med poc-en. Se [Ikke testet](#ikke-testet).
+
+## Vurdering
+
+**Det som holder.** Vanlig dokumentinnhold – tekst, overskrifter, lister, spalter, bilder og datatabeller – flyter likt i editor og forhåndsvisning i alle sju eksempeldokumentene, på mobil, i enkeltvisning og i «to opp». Det samme gjelder forside med egne marger, venstre- og høyresider, og topp- og bunntekst som egne maler.
+
+**Det som er skjørt.** Likheten hviler på at editor og forhåndsvisning legger ut teksten helt likt. Tre ganger underveis viste det seg at de ikke gjorde det, av grunner som ikke var åpenbare: nettleserens egne bruddregler for redigerbar tekst, `zoom` kontra `transform`, og marger øverst i spalter. Hver ble funnet fordi høyden på arkene ble målt, ikke fordi det så feil ut. En produksjonsløsning trenger den typen automatiske målinger som regresjonstester.
+
+**Det største åpne spørsmålet.** Poc-en bruker Paged.js som fasit. Paged.js er et JavaScript-bibliotek som etterligner sideinndeling; Syncfusion bruker Blinks egen utskriftsmotor. De er enige om det enkle, men poc-en har allerede vist steder der Paged.js gjør noe Blink neppe gjør (se [Der Paged.js og Blink trolig skiller lag](#der-pagedjs-og-blink-trolig-skiller-lag)). Blir avvikene store, er alternativet å la Blink selv være fasit: generere PDF-en på serveren og hente sideskiftene derfra. Editor-delen av poc-en er uavhengig av hvor bruddene kommer fra – den trenger bare «element nr. *i*, *n* tegn inn».
+
+**Editoren er ikke produksjonsklar.** Den er et `contenteditable`-element med `document.execCommand`. En ekte løsning bør bygge sidevisningen oppå en ordentlig editor (for eksempel ProseMirror-baserte, eller Syncfusions egen), som har en dokumentmodell og en angrehistorikk som tåler at visningen endres.
 
 ## Hva poc-en viser
 
@@ -27,8 +37,23 @@ Det som **ikke** er bevist, er selve målet: at Syncfusion bryter sidene på sam
 | Lister og tellere | Nummererte lister og underlister fortsetter over sideskift. CSS-tellere virker når `counter-reset` står på `body` |
 | Tabeller | Lange tabeller deles mellom rader, overskriftsraden gjentas, kolonnebreddene låses |
 | Bilder | Et bilde som ikke får plass, flyttes helt til neste side |
+| Webfonter | Hvert eksempel har 2–3 Google-fonter (serif og sans). Fontnavnene står i teksten |
 | Eksempler | Nedtrekksliste med sju dokumenter: ren tekst, spalter, lange tabeller, tabell som layout, lister og tellere, bilder |
 | Visning | Én side i bredden på mobil. «To opp» fra 1200 px, som bokoppslag når margene er speilvendte |
+
+### Eksempeldokumentene
+
+| Eksempel | Brødtekst | Overskrifter | Tredje font |
+| --- | --- | --- | --- |
+| Avtale | Inter | Lora | – |
+| Ren tekst | Source Serif 4 | Montserrat | EB Garamond (sitater) |
+| Spalter | Merriweather | Open Sans | Playfair Display (ingress) |
+| Lange tabeller | Lora | Work Sans | IBM Plex Sans (tabeller) |
+| Tabell som layout | Roboto | Playfair Display | – |
+| Lister og tellere | PT Serif | Lato | – |
+| Bilder | Open Sans | Merriweather | EB Garamond (bildetekster) |
+
+Topp- og bunntekst er alltid satt i Inter.
 
 ## Funn
 
@@ -49,12 +74,14 @@ En sammenhengende tekst kan ikke flyttes sideveis midt i et avsnitt. Løsningen 
 
 ### 3. Noen tilfeller krever at blokker deles midlertidig
 
-To tilfeller lar seg ikke løse med tomrom alene:
+Fire tilfeller lar seg ikke løse med tomrom alene:
 
 - en spalteblokk som krysser et sideskift i «to opp»
 - en forside med annen tekstbredde enn resten
+- en tabell som krysser et sideskift
+- en nummerert liste inne i noe av det over
 
-Her deles avsnittet (og eventuell spalteblokk) i to elementer rundt bruddet, og settes sammen igjen før HTML-en leses ut. Markøren huskes som tegnposisjon, fordi noder som flyttes mister den.
+Her deles elementet i to rundt bruddet, og settes sammen igjen før HTML-en leses ut. Fortsettelsen må ikke telle på nytt: delte lister får riktig startnummer, og CSS-tellere økes eller nullstilles ikke. Markøren huskes som tegnposisjon, fordi noder som flyttes mister den.
 
 ### 4. Paged.js mangler enker og horunger
 
@@ -73,22 +100,71 @@ margin-bottom = luft + bunntekst-høyde + bunnmarg
 
 Topp- og bunntekst plasseres med `position: running()` i `@top-center` og `@bottom-center`. Forside, venstre- og høyresider bruker `@page :first` og `@page :left`.
 
-### 6. Fonter og bilder må være lastet før paginering
+### 6. Fonter og bilder må være lastet før noe måles
 
-Paged.js regner sideskift ut fra tegnbredder. Poc-en setter `PagedConfig.auto = false`, tvinger fontene lastet, venter på `document.fonts.ready` og dekoder bildene før `preview()` kjøres. `@font-face`/`@import` ligger i en egen `<style data-pagedjs-ignore>`.
+Sideskift regnes ut fra tegnbredder, så en font som kommer for sent, gir feil brudd.
+
+- **Forhåndsvisningen:** `PagedConfig.auto = false`. Fontene tvinges lastet med `document.fonts.load()` for hver vekt som brukes, så ventes det på `document.fonts.ready`, og bildene dekodes før `preview()` kjøres. En font som bare er *deklarert* lastes ikke før den er i bruk, så `fonts.ready` alene er ikke nok.
+- **Editoren:** må vente på de samme fontene. Stilarket må være lastet før `document.fonts.load()` gir mening, så poc-en venter først på `<link>`-elementet (med tidsgrense, slik at en font som feiler ikke stopper siden), og legger ut teksten på nytt etterpå.
+- **Paged.js og fontstilark:** stilarkene har `data-pagedjs-ignore`, så Paged.js slipper å lete gjennom dem etter `@page`-regler.
+
+Testet med etterlignet treg nedlasting av ekte fontfiler: brudd og arkhøyder ble like i editor og forhåndsvisning.
 
 ### 7. Flimmerfri oppdatering med to iframes
 
 Ny HTML rendres i en skjult iframe ca. 450 ms etter siste tastetrykk. Når Paged.js melder seg ferdig, kopieres skrolleposisjonen og de to byttes.
 
-### 8. Tabeller, lister og tellere
+### 8. Tabeller
 
 - **Lange tabeller.** Paged.js gjentar ikke `<thead>` og regner kolonnebredder på nytt per side. Poc-en måler tabellens naturlige kolonnebredder én gang, låser dem i prosent (`table-layout: fixed`) og legger overskriftsraden inn på hver ny side via kroken `renderNode`, før siden fylles. Editoren deler tabellen midlertidig i to mellom radene.
 - **Rader.** Rader med flere celler deles aldri over to sider. En rad med én celle (typisk layout) kan deles.
-- **Tabell som layout.** Fungerer, men Paged.js flytter ofte en hel rad til neste side i stedet for å dele den, så sider kan bli halvtomme. Blink deler celler, så her vil PDF-en avvike.
-- **CSS-tellere.** Paged.js kopierer innpakningselementer til hver side. Står `counter-reset` på en `div` rundt innholdet, nullstilles telleren på hver side. På `body` virker det.
-- **Redigerbar tekst brytes annerledes.** Nettleseren gir `contenteditable` egne regler for lange ord og harde mellomrom (`overflow-wrap`, `-webkit-nbsp-mode`). De er slått av i editoren, ellers brytes for eksempel tall med tusenskille annerledes enn i forhåndsvisningen.
+- **Tabell som layout.** Fungerer, men Paged.js flytter ofte en hel rad til neste side i stedet for å dele den, så sider kan bli halvtomme.
+
+### 9. Lister og tellere
+
+- Nummererte lister og underlister fortsetter riktig over sideskift i Paged.js.
+- **CSS-tellere.** Paged.js kopierer innpakningselementer til hver side. Står `counter-reset` på en `div` rundt innholdet, nullstilles telleren på hver side. På `body` virker det. `counter-reset` på en overskrift (underpunkter per kapittel) går bra.
+
+### 10. Redigerbar tekst legges ikke ut som vanlig tekst
+
+To forskjeller som ga synlige avvik, og som begge er slått av i editoren:
+
+- **Bruddregler.** Nettleseren gir `contenteditable` egne regler for lange ord og harde mellomrom (`overflow-wrap: break-word`, `-webkit-nbsp-mode: space`). Tall med tusenskille («2 500,00») ble delt på to linjer i editoren, men ikke i forhåndsvisningen. I en tabell ga det 41 mm ekstra høyde.
 - **Skalering.** Editoren skaleres med `transform`, ikke `zoom`. `zoom` legger ut teksten på nytt med litt andre mål.
+
+Lærdommen er at alt som bare gjelder editoren, må lete etter slike forskjeller. Kolonnebreddene var identiske da avviket oppsto; det var bare linjebrytingen som var ulik.
+
+### 11. Marger i spalter
+
+Toppmargen på første avsnitt i en spalteblokk skyver bare første spalte ned, så spaltene starter på ulik høyde. Poc-en nuller margen øverst og nederst i spalteblokker.
+
+## Der Paged.js og Blink trolig skiller lag
+
+Dette er steder der poc-en har vist hva Paged.js gjør, og der Blinks utskriftsmotor etter all sannsynlighet gjør noe annet. Ingen av dem er bekreftet mot en ekte PDF.
+
+| Tilfelle | Paged.js | Blink (forventet) | Tiltak i poc-en |
+| --- | --- | --- | --- |
+| Enker og horunger | Støttes ikke | Følger `widows`/`orphans` | Egen logikk; må sammenlignes |
+| `<thead>` på ny side | Gjentas ikke | Gjentas | Lagt inn via krok |
+| Kolonnebredder | Regnes på nytt per side | Én tabell, én utregning | Låst i prosent |
+| Tall som ikke får plass i cellen | Stikker ut | Stikker ut | Editoren rettet til å gjøre det samme |
+| Lang celle i layout-tabell | Flytter ofte hele raden | Deler cellen | Ingen; reell begrensning |
+| `counter-reset` på innpakning | Nullstilles per side | Teller gjennom | Flytt til `body` |
+| Spalter over sideskift | Fyller spaltene per side | Kan fordele annerledes | Ingen |
+| Topp-/bunntekst til papirkanten | CSS i margboksen | Malen ligger innenfor margene | Må løses i Syncfusion-oppsettet |
+| Forside, venstre-/høyresider | `@page :first`, `:left` | Egne innstillinger i Syncfusion | Må settes opp tilsvarende |
+
+## Anbefalte begrensninger i en editor
+
+Skal poc-en bli et produkt, er dette naturlige grenser å sette, enten som regler i editoren eller som krav til malene:
+
+- **Tabeller til data, ikke til layout.** Datatabeller med overskriftsrad fungerer. Layout-tabeller som krysser et sideskift kan ikke forhåndsvises pålitelig. Tilby spalter og faste blokker (adressefelt, signaturfelt) som erstatning.
+- **Ingen `rowspan` i tabeller som kan krysse et sideskift**, og ingen rader høyere enn en side.
+- **Tellere nullstilles på `body`.**
+- **Bilder får en største høyde** lik tekstfeltet på siden.
+- **Faste mål i mm eller pt** for marger, topp- og bunntekst. Ingen faste pikselbredder på innholdet.
+- **Fonter som webfonter med kjent kilde**, slik at editor, forhåndsvisning og PDF-motor bruker de samme filene.
+- **Topp- og bunntekst har fast høyde.** Innhold som ikke får plass, klippes.
 
 ## Begrensninger
 
@@ -98,25 +174,34 @@ Ny HTML rendres i en skjult iframe ca. 450 ms etter siste tastetrykk. Når Paged
 - **Speilvendte marger utenom «to opp»:** tekstspalten står stille og arkene er forskjøvet sideveis i forhold til hverandre.
 - **Enker og horunger:** gjelder ikke inne i spalteblokker, og tellingen kan bomme med en linje i avsnitt med blandet skriftstørrelse rundt bruddet.
 - **Blokkjustert tekst:** linjen rett før et brudd midt i et avsnitt strekkes bare ut i de tilfellene der avsnittet deles midlertidig.
-- **Størrelse:** «to opp» gir fire sider i bredden; på 1920 px blir skalaen ca. 56 %.
-- **Tabeller:** rader som spenner over flere rader (`rowspan`) og rader høyere enn en side er ikke håndtert.
+- **Tabeller:** `rowspan` og rader høyere enn en side er ikke håndtert.
 - **Bilder:** et bilde som er høyere enn tekstfeltet på en side, skaleres ikke ned.
-- **Nettlesere:** bare testet i Chromium.
+- **Størrelse:** «to opp» gir fire sider i bredden; på 1920 px blir skalaen ca. 56 %.
+- **Nettlesere:** bare testet i Chromium, og bare på 100 % nettleserzoom.
+
+## Slik er det testet
+
+Alle tall i denne filen kommer fra automatiske kjøringer i Chromium (Playwright), på 390, 1000/1280 og 1920 px bredde. For hvert eksempeldokument er dette målt:
+
+- teksten rett etter hvert sideskift i editoren mot samme sted i forhåndsvisningen
+- høyden på arkene i editoren mot antall sider × 297 mm (avslører overfylte sider)
+- om bilder eller tabellrader stikker ut under tekstfeltet
+- at HTML-en som leses ut er fri for midlertidige elementer
+
+Testene ble kjørt i et miljø uten tilgang til CDN-ene. Paged.js ble servert fra en lokal kopi, og Google Fonts ble etterlignet med lokale fontfiler og kunstig forsinkelse for to av eksemplene. De øvrige eksemplene er testet med reservefonter.
 
 ## Ikke testet
 
-- **Syncfusion.** Ingen sammenligning mot en ekte PDF er gjort. Dette er de mest sannsynlige avvikene:
-  - Enker/horunger: Blink bruker nettleserens egne regler, poc-en sin egen logikk.
-  - Spalter over sideskift: Paged.js og Blink fordeler ikke nødvendigvis teksten likt.
-  - Topp- og bunntekst til papirkanten: Syncfusion legger normalt malen innenfor sidemargene.
-  - Forside, venstre- og høyresider: i poc-en er dette CSS-regler som Paged.js tolker. I Syncfusion må det settes opp med deres egne innstillinger.
-  - `ViewPortSize` og `MediaType` i Syncfusion påvirker skalering og hvilke CSS-regler som gjelder.
-- **Store dokumenter.** Målet er opptil ca. 30 sider. Poc-en er kjørt med 2–7 sider; ytelsen ved 30 er ukjent.
-- **Lokale og base64-innkapslede fonter.** Bare Google Fonts via `@import` er brukt.
+- **Syncfusion.** Ingen sammenligning mot en ekte PDF er gjort. Se tabellen over for de mest sannsynlige avvikene. `ViewPortSize` og `MediaType` i Syncfusion påvirker i tillegg skalering og hvilke CSS-regler som gjelder.
+- **Store dokumenter.** Målet er opptil ca. 30 sider. Poc-en er kjørt med 2–7 sider; ytelsen ved 30 er ukjent. Hele dokumentet pagineres på nytt for hver endring.
+- **Ekte nedlasting fra Google Fonts** for alle tretten fontene, og at hver av dem finnes med vektene som etterspørres (400 og 700, rett og kursiv).
+- **Lokale og base64-innkapslede fonter.**
+- **Andre nettlesere**, og nettleserzoom ulik 100 %.
 
 ## Mulige neste steg
 
-1. Lag samme dokument i Syncfusion og sammenlign sideskiftene side for side.
+1. Lag de sju eksempeldokumentene i Syncfusion og sammenlign sideskiftene side for side. Dette avgjør om Paged.js kan være fasit.
 2. Kjør 30 sider og mål tiden per oppdatering.
-3. Ulikt innhold på partalls- og oddetallssider, og kapitteltittel i toppteksten.
-4. Seksjoner med egne marger eller liggende sider.
+3. Vurder Blink som fasit: hent sideskiftene fra PDF-motoren i stedet for fra Paged.js.
+4. Bygg sidevisningen oppå en editor med dokumentmodell.
+5. Ulikt innhold på partalls- og oddetallssider, kapitteltittel i toppteksten, seksjoner med egne marger eller liggende sider.

@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Paged.js Syncfusion POC</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<link rel="stylesheet" data-font="Inter" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <style>
 *{box-sizing:border-box}
 :root{--bg:#1e1e1e;--panel:#252526;--bar:#323639;--stage:#525659;--edge:#8a8a8a;--accent:#0e639c}
@@ -138,12 +138,14 @@ const para = n => Array.from({ length: n }, (_, i) => `<p>${LOREM[i % LOREM.leng
 
 const bilde = (h, farge, tekst) => `<img alt="${tekst}" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='640' height='${h}'><rect width='100%' height='100%' fill='%23${farge}'/><text x='50%' y='50%' text-anchor='middle' font-family='sans-serif' font-size='22'>${tekst}</text></svg>">`;
 const rutenett = 'border:1px solid #999;padding:1mm 2mm';
-const tabell = (rader, tittel) => `<table style="width:100%;border-collapse:collapse;font-size:9pt">
+const tabell = (rader, tittel) => `<table class="f3" style="width:100%;border-collapse:collapse;font-size:9pt">
 <thead><tr><th style="${rutenett};text-align:left;background:#eef">Nr</th><th style="${rutenett};text-align:left;background:#eef">${tittel}</th><th style="${rutenett};text-align:left;background:#eef">Ansvarlig</th><th style="${rutenett};text-align:right;background:#eef">Beløp</th></tr></thead>
 <tbody>${Array.from({ length: rader }, (_, i) => `<tr><td style="${rutenett}">${i + 1}</td><td style="${rutenett}">${i % 5 === 0 ? 'Post med en lengre beskrivelse som går over flere linjer i cellen, slik at radene får ulik høyde' : 'Post ' + (i + 1)}</td><td style="${rutenett}">${['Kari', 'Ola', 'Nora', 'Per'][i % 4]}</td><td style="${rutenett};text-align:right">${((i + 1) * 1250).toLocaleString('nb-NO')},00</td></tr>`).join('')}</tbody></table>`;
 
+// Hvert eksempel har egne webfonter: [navn, reserve]. «alt» brukes av elementer med klassen f3
+const SANS = 'sans-serif', SERIF = 'serif';
 const DOCS = {
-  'Avtale (standard, 2–3 sider)': () => `<h1>Avtale og rapport 2026</h1>
+  'Avtale (standard, 2–3 sider)': { fonts: { body: ['Inter', SANS], head: ['Lora', SERIF] }, html: () => `<h1>Avtale og rapport 2026</h1>
 ${para(2)}
 <div style="column-count:2;column-gap:8mm;text-align:justify;">
 <h3 style="column-span:all">Seksjon i to spalter</h3>
@@ -152,29 +154,54 @@ ${para(4)}
 <h2>Kapittel 2</h2>
 ${para(6)}
 <h2>Kapittel 3</h2>
-${para(5)}`,
-  'Ren tekst (6–7 sider)': () => `<h1>Årsberetning</h1>` + Array.from({ length: 7 }, (_, k) => `<h2>Kapittel ${k + 1}</h2>${para(7 + k % 3)}`).join(''),
-  'Spalter (4 sider)': () => `<h1>Nyhetsbrev</h1>${para(1)}` + Array.from({ length: 4 }, (_, k) => `<h2>Tema ${k + 1}</h2><div style="column-count:2;column-gap:8mm;text-align:justify;">${para(9)}</div>${para(1)}`).join(''),
-  'Lange tabeller (4–5 sider)': () => `<h1>Budsjett</h1>${para(1)}${tabell(70, 'Budsjettpost')}${para(2)}<h2>Vedlegg</h2>${tabell(45, 'Tiltak')}${para(1)}`,
-  'Tabell som layout (3 sider)': () => `<table style="width:100%;border-collapse:collapse"><tbody>
+${para(5)}` },
+  'Ren tekst (6–7 sider)': { fonts: { body: ['Source Serif 4', SERIF], head: ['Montserrat', SANS], alt: ['EB Garamond', SERIF] }, html: () => `<h1>Årsberetning</h1>` + Array.from({ length: 7 }, (_, k) => `<h2>Kapittel ${k + 1}</h2>${para(3)}<blockquote class="f3" style="font-size:13pt;font-style:italic">Sitat satt i EB Garamond kursiv. ${LOREM[k % 4].slice(0, 120)}</blockquote>${para(4 + k % 3)}`).join('') },
+  'Spalter (4 sider)': { fonts: { body: ['Merriweather', SERIF], head: ['Open Sans', SANS], alt: ['Playfair Display', SERIF] }, html: () => `<h1>Nyhetsbrev</h1><p class="f3" style="font-size:14pt">Ingress satt i Playfair Display. ${LOREM[0].slice(0, 130)}</p>` + Array.from({ length: 4 }, (_, k) => `<h2>Tema ${k + 1}</h2><div style="column-count:2;column-gap:8mm;text-align:justify;">${para(8)}</div>${para(1)}`).join('') },
+  'Lange tabeller (4–5 sider)': { fonts: { body: ['Lora', SERIF], head: ['Work Sans', SANS], alt: ['IBM Plex Sans', SANS] }, html: () => `<h1>Budsjett</h1>${para(1)}${tabell(70, 'Budsjettpost (IBM Plex Sans)')}${para(2)}<h2>Vedlegg</h2>${tabell(45, 'Tiltak (IBM Plex Sans)')}${para(1)}` },
+  'Tabell som layout (3 sider)': { fonts: { body: ['Roboto', SANS], head: ['Playfair Display', SERIF] }, html: () => `<table style="width:100%;border-collapse:collapse"><tbody>
 <tr><td style="vertical-align:top;width:60%"><h1 style="margin:0">Tilbud</h1><p>Tilbud nr. 2026-0142</p></td><td style="vertical-align:top;text-align:right"><p><strong>Kunde AS</strong><br>Storgata 1<br>0155 Oslo</p></td></tr>
 <tr><td colspan="2">${para(3)}</td></tr>
 <tr><td style="vertical-align:top;padding-right:4mm">${para(2)}</td><td style="vertical-align:top">${para(2)}</td></tr>
 <tr><td colspan="2"><h2>Vilkår</h2>${para(12)}</td></tr>
 <tr><td style="vertical-align:top"><p>Sted og dato</p><p>______________________</p></td><td style="vertical-align:top"><p>Underskrift</p><p>______________________</p></td></tr>
-</tbody></table>`,
-  'Lister og tellere (4 sider)': () => `<style>body{counter-reset:kap} .tell h2{counter-increment:kap;counter-reset:pkt} .tell h2::before{content:counter(kap) ". "} .tell > p{counter-increment:pkt} .tell > p::before{content:counter(kap) "." counter(pkt) " ";font-weight:700}</style>
-<div class="tell"><h1>Vedtekter</h1>` + Array.from({ length: 5 }, (_, k) => `<h2>Kapittel</h2>${para(3)}<ol>${Array.from({ length: 7 }, (_, i) => `<li>Punkt med litt tekst. ${LOREM[i % 4].slice(0, 110)}${i % 3 === 1 ? '<ol type="a"><li>Underpunkt med tekst som går over mer enn én linje for å teste brudd inne i underlister.</li><li>Underpunkt</li></ol>' : ''}</li>`).join('')}</ol>`).join('') + `</div>`,
-  'Bilder (4 sider)': () => `<h1>Befaringsrapport</h1>${para(3)}${bilde(300, 'cfe2f3', 'Bilde 1 (300 px)')}${para(3)}${bilde(420, 'd9ead3', 'Bilde 2 (420 px)')}${para(2)}<p>${bilde(260, 'fce5cd', 'Bilde 3 i et avsnitt')}</p>${para(4)}${bilde(520, 'ead1dc', 'Bilde 4 (520 px)')}${para(3)}${bilde(360, 'fff2cc', 'Bilde 5 (360 px)')}${para(2)}`
+</tbody></table>` },
+  'Lister og tellere (4 sider)': { fonts: { body: ['PT Serif', SERIF], head: ['Lato', SANS] }, html: () => `<style>body{counter-reset:kap} .tell h2{counter-increment:kap;counter-reset:pkt} .tell h2::before{content:counter(kap) ". "} .tell > p:not(.fonter){counter-increment:pkt} .tell > p:not(.fonter)::before{content:counter(kap) "." counter(pkt) " ";font-weight:700}</style>
+<div class="tell"><h1>Vedtekter</h1>` + Array.from({ length: 5 }, (_, k) => `<h2>Kapittel</h2>${para(3)}<ol>${Array.from({ length: 7 }, (_, i) => `<li>Punkt med litt tekst. ${LOREM[i % 4].slice(0, 110)}${i % 3 === 1 ? '<ol type="a"><li>Underpunkt med tekst som går over mer enn én linje for å teste brudd inne i underlister.</li><li>Underpunkt</li></ol>' : ''}</li>`).join('')}</ol>`).join('') + `</div>` },
+  'Bilder (4 sider)': { fonts: { body: ['Open Sans', SANS], head: ['Merriweather', SERIF], alt: ['EB Garamond', SERIF] }, html: () => { const b = (h, f, t) => `${bilde(h, f, t)}<p class="f3" style="font-style:italic;margin-top:1mm">Bildetekst i EB Garamond kursiv: ${t.toLowerCase()}.</p>`; return `<h1>Befaringsrapport</h1>${para(3)}${b(300, 'cfe2f3', 'Bilde 1 (300 px)')}${para(3)}${b(420, 'd9ead3', 'Bilde 2 (420 px)')}${para(2)}<p>${bilde(260, 'fce5cd', 'Bilde 3 i et avsnitt')}</p>${para(4)}${b(520, 'ead1dc', 'Bilde 4 (520 px)')}${para(3)}${b(360, 'fff2cc', 'Bilde 5 (360 px)')}${para(2)}`; } }
 };
 $('doc').innerHTML = Object.keys(DOCS).map(k => `<option>${k}</option>`).join('');
-ed.innerHTML = DOCS[$('doc').value]();
+
+let F = {};
+const fam = () => [...new Set(['Inter', ...Object.values(F).map(f => f[0])])];
+// Inter hentes uten kursiv, slik topp- og bunntekst alltid har gjort
+const fontUrl = f => `https://fonts.googleapis.com/css2?family=${f.replace(/ /g, '+')}:${f === 'Inter' ? 'wght@400;600;700' : 'ital,wght@0,400;0,700;1,400;1,700'}&display=swap`;
+const fontFaces = () => fam().flatMap(f => ['400', '700', 'italic 400'].map(w => `${w} 10.5pt "${f}"`));
+// Stilarket må være inne før fontene kan lastes; et som feiler eller henger skal ikke stoppe siden
+async function loadFonts() {
+  await Promise.all(fam().map(f => new Promise(done => {
+    if (document.querySelector(`link[data-font="${f}"]`)) return done();
+    const l = document.createElement('link');
+    l.rel = 'stylesheet'; l.dataset.font = f; l.href = fontUrl(f);
+    l.onload = l.onerror = done; setTimeout(done, 4000);
+    document.head.append(l);
+  })));
+  await Promise.allSettled(fontFaces().map(x => document.fonts.load(x)));
+}
+function setDoc() {
+  const d = DOCS[$('doc').value];
+  F = d.fonts;
+  const navn = `<p class="fonter"><em>Fonter i dette eksempelet:</em> brødtekst i <strong>${F.body[0]}</strong>, overskrifter i <strong>${F.head[0]}</strong>${F.alt ? `, og <strong>${F.alt[0]}</strong> der det er merket` : ''}. Topp- og bunntekst er satt i Inter.</p>`;
+  ed.innerHTML = d.html().replace('</h1>', ` – ${F.head[0]}</h1>${navn}`);
+}
+setDoc();
 
 const on = id => $(id).checked;
 
 // Én kilde for innholdsstilen: brukes både i editoren (#ed) og i forhåndsvisningen (main)
 const contentCss = s => `
-  ${s} { font-family:'Inter',sans-serif; font-size:10.5pt; line-height:1.5; }
+  ${s} { font-family:'${F.body[0]}',${F.body[1]}; font-size:10.5pt; line-height:1.5; }
+  ${s} h1, ${s} h2, ${s} h3, ${s} h4 { font-family:'${F.head[0]}',${F.head[1]}; }` + (F.alt ? `
+  ${s} .f3, ${s} .f3 th, ${s} .f3 td { font-family:'${F.alt[0]}',${F.alt[1]}; }` : '') + `
   ${s} h1, ${s} h2, ${s} h3 { break-after:avoid; }
   ${s} img { max-width:100%; break-inside:avoid; }
   ${s} hr.pb { break-after:page; border:0; margin:0; height:0; }
@@ -495,7 +522,7 @@ let act = $('fA'), buf = $('fB'), rid = 0, tm;
 
 function buildHtml(id) {
   return `<!DOCTYPE html><html><head><meta charset="UTF-8">
-  <style data-pagedjs-ignore>@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');</style>
+  ${fam().map(f => `<link rel="stylesheet" data-pagedjs-ignore href="${fontUrl(f)}">`).join('')}
   <style>
     @page { size: A4; margin: ${topH()}mm ${v('mr')}mm ${botH()}mm ${v('ml')}mm;
       @top-center { content: element(h); height: ${v('hh')}mm; width:100%; }
@@ -617,7 +644,7 @@ function buildHtml(id) {
     (async()=>{
       try {
         // fontene lastes først når de er i bruk, så tving dem før fonts.ready
-        await Promise.allSettled(['400','600','700'].map(w => document.fonts.load(w + ' 10.5pt Inter')));
+        await Promise.allSettled(${JSON.stringify(fontFaces())}.map(x => document.fonts.load(x)));
         await document.fonts.ready;
         await Promise.allSettled([...document.images].map(i => i.decode()));
         const flow = await (new window.Paged.Previewer()).preview();
@@ -738,7 +765,14 @@ document.querySelector('.tools').addEventListener('click', e => {
   paginate(); sched();
 });
 
-$('doc').addEventListener('change', () => { ed.innerHTML = DOCS[$('doc').value](); breaks = []; edwrap.scrollTop = 0; styleEditor(); run(); });
+// Editoren legges ut på nytt når fontene er inne, ellers måles linjene med reservefonten
+async function openDoc() {
+  setDoc(); breaks = []; edwrap.scrollTop = 0; styleEditor();
+  $('st').textContent = 'Laster fonter...';
+  await loadFonts();
+  styleEditor(); run();
+}
+$('doc').addEventListener('change', openDoc);
 
 $('twoBtn').addEventListener('click', e => {
   e.currentTarget.setAttribute('aria-pressed', e.currentTarget.getAttribute('aria-pressed') !== 'true');
@@ -760,7 +794,7 @@ src.addEventListener('input', () => { ed.innerHTML = src.value; breaks = []; sch
 document.querySelectorAll('.grid input, .chk input').forEach(el => el.addEventListener('input', () => { styleEditor(); sched(); }));
 
 styleEditor();
-run();
+loadFonts().then(() => { styleEditor(); run(); });
 </script>
 </body>
 </html>
