@@ -13,6 +13,8 @@ body{margin:0;font-family:system-ui,sans-serif;display:grid;grid-template-rows:a
 summary{font-size:12px;cursor:pointer;padding:4px 0}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:11px;padding-top:6px}
 .grid input{width:100%;background:#111;color:#fff;border:1px solid var(--edge);padding:4px;font-size:16px}
+.pick{display:flex;align-items:center;gap:8px;font-size:12px}
+.pick select{flex:1;min-width:0;background:#111;color:#fff;border:1px solid var(--edge);padding:6px;font-size:16px}
 .chk{display:flex;align-items:center;gap:8px;font-size:12px;padding-top:8px}
 .chk input{width:20px;height:20px;accent-color:var(--accent)}
 .tools{display:flex;flex-wrap:wrap;gap:4px}
@@ -22,9 +24,11 @@ summary{font-size:12px;cursor:pointer;padding:4px 0}
 :focus-visible{outline:2px solid #fff;outline-offset:1px}
 .edwrap{overflow:auto;background:var(--stage);padding:10px;min-height:0}
 /* Samme tekstbredde og typografi som siden i forhåndsvisningen, så linjene brytes likt */
-#sheet{position:relative;margin:0 auto}
+#sheetBox{margin:0 auto}
+#sheet{position:relative;transform-origin:0 0}
 /* flow-root: siste avsnitts marg regnes med i høyden, ellers blir siste side for lang */
-#ed{position:relative;display:flow-root;box-sizing:border-box;width:100%;color:#000;outline:none}
+/* Nettleseren bryter lange ord og harde mellomrom annerledes i redigerbar tekst; her skal det brytes som i PDF-en */
+#ed{position:relative;display:flow-root;box-sizing:border-box;width:100%;color:#000;outline:none;overflow-wrap:normal;line-break:auto;-webkit-nbsp-mode:normal}
 #sheet:focus-within{outline:2px solid #fff;outline-offset:2px}
 /* Tomrom mellom to sider. Ligger i teksten, men fjernes før HTML-en sendes videre */
 .pgap{display:block;column-span:all;user-select:none}
@@ -54,6 +58,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:none}
 </head>
 <body>
 <div class="top">
+  <label class="pick">Eksempel <select id="doc"></select></label>
   <details>
     <summary>Marger, topptekst og bunntekst</summary>
     <div class="grid">
@@ -105,11 +110,11 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:none}
   </div>
 </div>
 <div class="edwrap" id="edwrap">
-  <div id="sheet">
+  <div id="sheetBox"><div id="sheet">
     <div id="paper" aria-hidden="true"></div>
     <div id="ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Dokumentinnhold" spellcheck="false"></div>
     <div id="marks" aria-hidden="true"></div>
-  </div>
+  </div></div>
   <textarea id="src" aria-label="HTML-kilde" spellcheck="false" hidden></textarea>
 </div>
 <div class="bar" role="status"><span id="st">Klar</span><span id="pg">Laster...</span></div>
@@ -131,7 +136,14 @@ const LOREM = [
 const IMG = `<img alt="Testbilde" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='500' height='180'><rect width='100%' height='100%' fill='%23ddd'/><text x='50%' y='50%' text-anchor='middle'>Testbilde</text></svg>">`;
 const para = n => Array.from({ length: n }, (_, i) => `<p>${LOREM[i % LOREM.length]}</p>`).join('\n');
 
-ed.innerHTML = `<h1>Avtale og rapport 2026</h1>
+const bilde = (h, farge, tekst) => `<img alt="${tekst}" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='640' height='${h}'><rect width='100%' height='100%' fill='%23${farge}'/><text x='50%' y='50%' text-anchor='middle' font-family='sans-serif' font-size='22'>${tekst}</text></svg>">`;
+const rutenett = 'border:1px solid #999;padding:1mm 2mm';
+const tabell = (rader, tittel) => `<table style="width:100%;border-collapse:collapse;font-size:9pt">
+<thead><tr><th style="${rutenett};text-align:left;background:#eef">Nr</th><th style="${rutenett};text-align:left;background:#eef">${tittel}</th><th style="${rutenett};text-align:left;background:#eef">Ansvarlig</th><th style="${rutenett};text-align:right;background:#eef">Beløp</th></tr></thead>
+<tbody>${Array.from({ length: rader }, (_, i) => `<tr><td style="${rutenett}">${i + 1}</td><td style="${rutenett}">${i % 5 === 0 ? 'Post med en lengre beskrivelse som går over flere linjer i cellen, slik at radene får ulik høyde' : 'Post ' + (i + 1)}</td><td style="${rutenett}">${['Kari', 'Ola', 'Nora', 'Per'][i % 4]}</td><td style="${rutenett};text-align:right">${((i + 1) * 1250).toLocaleString('nb-NO')},00</td></tr>`).join('')}</tbody></table>`;
+
+const DOCS = {
+  'Avtale (standard, 2–3 sider)': () => `<h1>Avtale og rapport 2026</h1>
 ${para(2)}
 <div style="column-count:2;column-gap:8mm;text-align:justify;">
 <h3 style="column-span:all">Seksjon i to spalter</h3>
@@ -140,7 +152,23 @@ ${para(4)}
 <h2>Kapittel 2</h2>
 ${para(6)}
 <h2>Kapittel 3</h2>
-${para(5)}`;
+${para(5)}`,
+  'Ren tekst (6–7 sider)': () => `<h1>Årsberetning</h1>` + Array.from({ length: 7 }, (_, k) => `<h2>Kapittel ${k + 1}</h2>${para(7 + k % 3)}`).join(''),
+  'Spalter (4 sider)': () => `<h1>Nyhetsbrev</h1>${para(1)}` + Array.from({ length: 4 }, (_, k) => `<h2>Tema ${k + 1}</h2><div style="column-count:2;column-gap:8mm;text-align:justify;">${para(9)}</div>${para(1)}`).join(''),
+  'Lange tabeller (4–5 sider)': () => `<h1>Budsjett</h1>${para(1)}${tabell(70, 'Budsjettpost')}${para(2)}<h2>Vedlegg</h2>${tabell(45, 'Tiltak')}${para(1)}`,
+  'Tabell som layout (3 sider)': () => `<table style="width:100%;border-collapse:collapse"><tbody>
+<tr><td style="vertical-align:top;width:60%"><h1 style="margin:0">Tilbud</h1><p>Tilbud nr. 2026-0142</p></td><td style="vertical-align:top;text-align:right"><p><strong>Kunde AS</strong><br>Storgata 1<br>0155 Oslo</p></td></tr>
+<tr><td colspan="2">${para(3)}</td></tr>
+<tr><td style="vertical-align:top;padding-right:4mm">${para(2)}</td><td style="vertical-align:top">${para(2)}</td></tr>
+<tr><td colspan="2"><h2>Vilkår</h2>${para(12)}</td></tr>
+<tr><td style="vertical-align:top"><p>Sted og dato</p><p>______________________</p></td><td style="vertical-align:top"><p>Underskrift</p><p>______________________</p></td></tr>
+</tbody></table>`,
+  'Lister og tellere (4 sider)': () => `<style>body{counter-reset:kap} .tell h2{counter-increment:kap;counter-reset:pkt} .tell h2::before{content:counter(kap) ". "} .tell > p{counter-increment:pkt} .tell > p::before{content:counter(kap) "." counter(pkt) " ";font-weight:700}</style>
+<div class="tell"><h1>Vedtekter</h1>` + Array.from({ length: 5 }, (_, k) => `<h2>Kapittel</h2>${para(3)}<ol>${Array.from({ length: 7 }, (_, i) => `<li>Punkt med litt tekst. ${LOREM[i % 4].slice(0, 110)}${i % 3 === 1 ? '<ol type="a"><li>Underpunkt med tekst som går over mer enn én linje for å teste brudd inne i underlister.</li><li>Underpunkt</li></ol>' : ''}</li>`).join('')}</ol>`).join('') + `</div>`,
+  'Bilder (4 sider)': () => `<h1>Befaringsrapport</h1>${para(3)}${bilde(300, 'cfe2f3', 'Bilde 1 (300 px)')}${para(3)}${bilde(420, 'd9ead3', 'Bilde 2 (420 px)')}${para(2)}<p>${bilde(260, 'fce5cd', 'Bilde 3 i et avsnitt')}</p>${para(4)}${bilde(520, 'ead1dc', 'Bilde 4 (520 px)')}${para(3)}${bilde(360, 'fff2cc', 'Bilde 5 (360 px)')}${para(2)}`
+};
+$('doc').innerHTML = Object.keys(DOCS).map(k => `<option>${k}</option>`).join('');
+ed.innerHTML = DOCS[$('doc').value]();
 
 const on = id => $(id).checked;
 
@@ -150,6 +178,7 @@ const contentCss = s => `
   ${s} h1, ${s} h2, ${s} h3 { break-after:avoid; }
   ${s} img { max-width:100%; break-inside:avoid; }
   ${s} hr.pb { break-after:page; border:0; margin:0; height:0; }
+  ${s} tr[data-nb] { break-inside:avoid; }
   /* marg øverst i en spalteblokk skyver bare første spalte ned, så spaltene starter ulikt */
   ${s} [style*="column-count"] > :first-child, ${s} [style*="column-span"] + *, ${s} [data-cont] { margin-top:0; }
   ${s} [style*="column-count"] > :last-child { margin-bottom:0; }` + (on('keepP') ? `
@@ -226,10 +255,18 @@ function styleEditor() {
   fitEditor();
 }
 function fitEditor() {
-  sheet.style.zoom = 1;
-  sheet.style.zoom = Math.min(1, (edwrap.clientWidth - 20) / sheet.offsetWidth);
+  // transform og ikke zoom: zoom legger ut teksten på nytt med litt andre mål, og da kan linjer brytes annerledes
+  const z = Math.min(1, (edwrap.clientWidth - 20) / sheet.offsetWidth);
+  sheet.style.transform = z < 1 ? `scale(${z})` : '';
+  sizeBox();
   paginate();
 }
+// transform krymper ikke plassen arket tar, så rammen rundt får den skalerte størrelsen
+function sizeBox() {
+  const z = scale(), box = $('sheetBox');
+  box.style.width = sheet.offsetWidth * z + 'px'; box.style.height = sheet.offsetHeight * z + 'px';
+}
+new ResizeObserver(sizeBox).observe(sheet);
 
 // Sideskift fra siste forhåndsvisning: { i: elementnr. i dokumentrekkefølge, off: tegn inn i elementet, page }
 let breaks = [];
@@ -245,7 +282,9 @@ function paginate() {
   const caret = sel.rangeCount && ed.contains(sel.anchorNode) && ed.contains(sel.focusNode) ? [pos(sel.anchorNode, sel.anchorOffset), pos(sel.focusNode, sel.focusOffset)] : null;
   unsplit(ed);
   ed.style.paddingBottom = 0;
+  untable(ed);
   const els = ed.querySelectorAll('*'), targets = breaks.map(b => els[b.i]);
+  fixTables();
   const k = scale(), T = two(), A4 = 297 * MM, tot = breaks.length + 1;
   const y = e => (e.getBoundingClientRect().top - sheet.getBoundingClientRect().top) / k;
   const gap = role => {
@@ -283,6 +322,20 @@ function paginate() {
       if (n && left > 0) n = n.splitText(left);
     }
     (n || el).before(g);
+    // brudd i en tabell: tabellen deles i to mellom radene, og fortsettelsen får kolonnebredder og overskriftsrad
+    for (let row; (row = g.parentElement.closest('tr')) && ed.contains(row);) {
+      let start = true;
+      for (let e = g; start && e !== row; e = e.parentNode)
+        for (let p = e.previousSibling; p; p = p.previousSibling) if (p.nodeType === 1 || p.textContent.trim()) { start = false; break; }
+      // rader med flere celler deles aldri; en rad med én celle (layout) kan deles midt i
+      if (row.cells.length > 1 || start) row.before(g);
+      hoist(g, row.closest('table'));
+      const head = g.previousSibling, tail = g.nextSibling;
+      if (!tail || tail.tagName !== 'TABLE') break;
+      const cg = head.querySelector(':scope > colgroup[data-tmp]'), th = head.tHead;
+      if (th) { const c = th.cloneNode(true); c.dataset.tmp = '1'; c.contentEditable = 'false'; tail.prepend(c); }
+      if (cg) tail.prepend(cg.cloneNode(true));
+    }
     // to opp: et brudd inne i en spalteblokk ville bare brutt den indre spalten, så blokka deles i to rundt bruddet
     if (T) for (let c; (c = g.parentElement.closest('[style*="column-count"]')) && ed.contains(c);) hoist(g, c);
     if (frame && j === 0) wrap1(g);
@@ -324,7 +377,7 @@ function hoist(g, c) {
 }
 // Fjerner sidemellomrom og setter delte blokker sammen igjen
 function unsplit(root) {
-  root.querySelectorAll('.pgap').forEach(g => g.remove());
+  root.querySelectorAll('.pgap, [data-tmp]').forEach(g => g.remove());
   root.querySelectorAll('[data-p1]').forEach(w => w.replaceWith(...w.childNodes));
   root.querySelectorAll('[data-cont]').forEach(t => {
     const h = t.previousSibling;
@@ -391,7 +444,49 @@ function cleanHtml(merk) {
   const doc = ed.cloneNode(true);
   unsplit(doc);
   if (merk) doc.querySelectorAll('*').forEach((e, i) => e.setAttribute('data-i', i));
+  doc.querySelectorAll('table').forEach(t => {
+    const cols = t.dataset.cols && t.dataset.cols.split(',').map(Number), tw = t.dataset.tw;
+    untable(t);
+    if (!merk) return;
+    // forhåndsvisningen deler tabellen i biter per side: bredden må stå på hver celle, og rader med flere celler holdes hele
+    [...t.rows].forEach(r => {
+      if (r.cells.length > 1) r.dataset.nb = '1';
+      let i = 0;
+      if (cols) [...r.cells].forEach(c => { let w = 0; for (let k = 0; k < c.colSpan; k++) w += cols[i++] || 0; c.style.width = w + '%'; c.style.boxSizing = 'border-box'; });
+    });
+    if (cols) { t.style.tableLayout = 'fixed'; t.style.width = tw + '%'; }
+  });
   return doc.innerHTML;
+}
+
+// Låser kolonnebreddene til det tabellen naturlig får, så de er like i alle biter og i forhåndsvisningen
+function fixTables() {
+  ed.querySelectorAll('table').forEach(t => {
+    const rows = [...t.rows]; if (!rows.length) return;
+    const ref = rows.find(r => [...r.cells].every(c => c.colSpan === 1)) || rows[0];
+    // i to opp kan tabellen ligge over flere spalter, så bredden hentes fra én rad og ikke fra hele tabellen
+    const cw = [...ref.cells].map(c => c.getBoundingClientRect().width), rw = cw.reduce((a, c) => a + c, 0);
+    const probe = document.createElement('div'); t.before(probe);
+    const avail = probe.getBoundingClientRect().width;
+    probe.remove();
+    if (!avail || !rw) return;
+    const cols = [], tw = rw / avail * 100;
+    [...ref.cells].forEach((c, i) => { for (let k = 0; k < c.colSpan; k++) cols.push(cw[i] / rw * 100 / c.colSpan); });
+    t.dataset.cols = cols.map(x => x.toFixed(3)).join(','); t.dataset.tw = (tw > 99 ? 100 : tw).toFixed(3);
+    t.dataset.ow = t.style.width; t.dataset.ol = t.style.tableLayout;
+    t.style.tableLayout = 'fixed'; t.style.width = t.dataset.tw + '%';
+    const g = document.createElement('colgroup'); g.dataset.tmp = '1';
+    g.innerHTML = cols.map(w => `<col style="width:${w.toFixed(3)}%">`).join('');
+    t.prepend(g);
+  });
+}
+function untable(root) {
+  (root.matches('table') ? [root] : root.querySelectorAll('table')).forEach(t => {
+    if (!('cols' in t.dataset)) return;
+    t.style.width = t.dataset.ow || ''; t.style.tableLayout = t.dataset.ol || '';
+    for (const k of ['cols', 'tw', 'ow', 'ol']) delete t.dataset[k];
+    if (!t.getAttribute('style')) t.removeAttribute('style');
+  });
 }
 
 new ResizeObserver(fitEditor).observe(edwrap);
@@ -472,6 +567,17 @@ function buildHtml(id) {
     };
     class Brudd extends Paged.Handler {
       afterParsed(parsed) { this.src = parsed; }
+      // Paged.js gjentar ikke <thead> slik nettleserens utskrift gjør. Den legges inn før siden fylles, så høyden regnes med
+      renderNode(clone) {
+        const t = clone && clone.nodeType === 1 && clone.closest('table[data-split-from]');
+        if (!t || t.querySelector(':scope > thead')) return;
+        const src = this.src && this.src.querySelector('[data-ref="' + t.dataset.ref + '"]'), h = src && src.querySelector(':scope > thead');
+        if (!h) return;
+        const c = h.cloneNode(true);
+        c.dataset.rep = '1';
+        [c, ...c.querySelectorAll('*')].forEach(e => { e.removeAttribute('data-ref'); e.removeAttribute('data-i'); });
+        t.insertBefore(c, t.firstChild);
+      }
       onOverflow(overflow, rendered) {
         if (!overflow || (WO < 2 && !KEEP)) return;
         const c = overflow.startContainer, o = overflow.startOffset;
@@ -521,7 +627,7 @@ function buildHtml(id) {
         document.querySelectorAll('.pagedjs_page').forEach((pg, n) => {
           let e = pg.querySelector('main'), hit = null;
           while (n && e) {
-            const c = [...e.childNodes].find(x => x.nodeType === 1 || (x.nodeType === 3 && x.textContent.trim()));
+            const c = [...e.childNodes].find(x => (x.nodeType === 1 && !x.dataset.rep) || (x.nodeType === 3 && x.textContent.trim()));
             if (!c || c.nodeType !== 1 || !c.hasAttribute('data-i')) break;
             hit = e = c;
           }
@@ -542,6 +648,8 @@ function buildHtml(id) {
 }
 
 function run() {
+  // måler tabellene på nytt, så forhåndsvisningen får de samme kolonnebreddene som editoren
+  paginate();
   rid++; $('st').textContent = 'Beregner...';
   buf.srcdoc = buildHtml(rid);
 }
@@ -629,6 +737,8 @@ document.querySelector('.tools').addEventListener('click', e => {
   else if (b.dataset.ins) document.execCommand('insertHTML', false, INSERT[b.dataset.ins]());
   paginate(); sched();
 });
+
+$('doc').addEventListener('change', () => { ed.innerHTML = DOCS[$('doc').value](); breaks = []; edwrap.scrollTop = 0; styleEditor(); run(); });
 
 $('twoBtn').addEventListener('click', e => {
   e.currentTarget.setAttribute('aria-pressed', e.currentTarget.getAttribute('aria-pressed') !== 'true');
