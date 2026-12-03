@@ -316,6 +316,10 @@ function hoist(g, c) {
     if (head !== c && getComputedStyle(head).textAlign === 'justify') head.style.textAlignLast = 'justify';
     while (node.nextSibling) tail.append(node.nextSibling);
     head.after(node, tail);
+    // fortsettelsen skal ikke telle på nytt: nummererte lister fortsetter, og CSS-tellere økes eller nullstilles ikke
+    if (head.tagName === 'OL') tail.start = head.start + head.querySelectorAll(':scope > li').length;
+    else if (head.tagName === 'LI') { tail.style.counterIncrement = 'list-item 0'; tail.style.listStyleType = 'none'; }
+    else if (head.tagName !== 'UL') { tail.style.counterIncrement = 'none'; tail.style.counterReset = 'none'; }
   }
 }
 // Fjerner sidemellomrom og setter delte blokker sammen igjen
