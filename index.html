@@ -72,9 +72,11 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:none}
     <div class="grid">
       <label>Topp s. 1 (mm)<input id="mt1" type="number" inputmode="decimal" value="12"></label>
       <label>Topptekst s. 1 (mm)<input id="hh1" type="number" inputmode="decimal" value="32"></label>
-      <label><span id="lml1">Indre s. 1 (mm)</span><input id="ml1" type="number" inputmode="decimal" value="30"></label>
+      <label>Luft under s. 1 (mm)<input id="hg1" type="number" inputmode="decimal" value="10"></label>
       <label>Bunn s. 1 (mm)<input id="mb1" type="number" inputmode="decimal" value="10"></label>
       <label>Bunntekst s. 1 (mm)<input id="fh1" type="number" inputmode="decimal" value="10"></label>
+      <label>Luft over s. 1 (mm)<input id="fg1" type="number" inputmode="decimal" value="10"></label>
+      <label><span id="lml1">Indre s. 1 (mm)</span><input id="ml1" type="number" inputmode="decimal" value="30"></label>
       <label><span id="lmr1">Ytre s. 1 (mm)</span><input id="mr1" type="number" inputmode="decimal" value="30"></label>
     </div>
     <label class="chk"><input id="keepH" type="checkbox" checked> Hold overskrift sammen med neste avsnitt</label>
@@ -162,7 +164,7 @@ const own1 = n => on('first1') && n === 1;
 const hhOf = n => v(own1(n) ? 'hh1' : 'hh'), fhOf = n => v(own1(n) ? 'fh1' : 'fh');
 const mtOf = n => v(own1(n) ? 'mt1' : 'mt'), mbOf = n => v(own1(n) ? 'mb1' : 'mb');
 // luften hører til topp-/bunnteksten: uten topptekst (høyde 0) er det heller ingen luft
-const hgOf = n => hhOf(n) > 0 ? v('hg') : 0, fgOf = n => fhOf(n) > 0 ? v('fg') : 0;
+const hgOf = n => hhOf(n) > 0 ? v(own1(n) ? 'hg1' : 'hg') : 0, fgOf = n => fhOf(n) > 0 ? v(own1(n) ? 'fg1' : 'fg') : 0;
 const topH = (n = 2) => mtOf(n) + hhOf(n) + hgOf(n), botH = (n = 2) => fgOf(n) + fhOf(n) + mbOf(n);
 // To opp med speilvendte marger vises som bokoppslag: side 1 står alene til høyre
 const book = () => two() && on('mirror');
