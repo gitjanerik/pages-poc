@@ -152,6 +152,45 @@ Tallene er fra en hodeløs Chromium på en servermaskin med reservefonter, så d
 
 Et sideskift som egen `<hr>` rett etter en tabell ga en blank side i Paged.js. `break-before: page` på neste seksjon gjorde ikke det.
 
+## Paged.js som avhengighet
+
+### Editoren virker ikke uten
+
+Editoren regner ikke ut sideskiftene selv. Den tegner arkene, margene og topp- og bunnteksten, men får vite *hvor* sidene brytes fra Paged.js. Uten den listen viser editoren én lang side.
+
+Det er tre veier videre:
+
+| Vei | Hva det betyr |
+|---|---|
+| Som i poc-en | Editor og kontroll vises side om side. Greit for å bevise at de er like. |
+| Paged.js skjult | Kontrollen kjører usynlig og leverer bare sideskiftene. Brukeren ser kun editoren. Trolig riktig form i et produkt. Merk at en iframe utenfor skjermen stopper opp (se «En felle» under Sikkerhet). |
+| Egen sidedeling | Editoren måler og deler selv. Overkommelig for ren tekst. Enker og horunger, tabeller med gjentatt hode, spalter, lister, tellere og bilder må da skrives på nytt, og det blir to ting som kan være uenige med PDF-en i stedet for én. |
+
+### Fakta om biblioteket
+
+Hentet fra npm-registeret og GitHub 3. desember 2026.
+
+| | |
+|---|---|
+| Lisens | MIT (opphavsrett 2018 Adam Hyde). Fri bruk også kommersielt, så lenge lisensteksten følger med. |
+| Hvem | Coko Foundation. Kildekoden ligger på `gitlab.coko.foundation/pagedjs/pagedjs` og `github.com/pagedjs/pagedjs`. |
+| Utbredelse | Rundt 1 600 stjerner og 173 forgreninger på GitHub, 741 commits. Nedlastingstall fra npm fikk jeg ikke hentet herfra; de står på `npmjs.com/package/pagedjs`. |
+| Siste stabile versjon | 0.4.3 fra juli 2023. Det er den poc-en bruker. |
+| Siste aktivitet på npm | 0.5.0-beta.2 fra oktober 2024. Ingen stabil utgave siden 2023. |
+| Historikk | 62 utgaver siden april 2018. Har aldri nådd versjon 1.0. |
+| Åpne saker | Rundt 200 på GitHub. |
+| Størrelse | `paged.polyfill.js` er 922 kB (161 kB gzip). Den minifiserte er 503 kB (97 kB gzip). Poc-en laster den uminifiserte fra unpkg. |
+| Avhengigheter | `css-tree`, `clear-cut`, `event-emitter` og Babel-kjøretid. Alt er pakket inn i den ene filen. |
+
+### Vurdering for utvikling
+
+- **Lisensen er ikke et hinder.** MIT er blant de frieste lisensene.
+- **Vedlikeholdet er den reelle risikoen.** Siste stabile utgave er over tre år gammel, og det er mange åpne saker. Regn med å rette feil selv. Poc-en gjør det allerede for enker og horunger (funn 4) og må gå rundt feil med tabeller og `<hr>` etter tabell.
+- **Lås versjonen og legg filen lokalt.** Da endrer ingenting seg uten at dere velger det, og CSP-en trenger ikke åpne for unpkg.
+- **Størrelsen betyr lite.** Filen lastes én gang og mellomlagres. 97 kB gzip tilsvarer et middels bilde.
+- **Ytelsen er grei, men ikke inkrementell.** Paged.js deler hele dokumentet på nytt ved hver endring. 28 sider tok rundt 0,9 s i testen (funn 12). Det merkes først på lange dokumenter og trege maskiner, og er ikke målt på ekte enheter.
+- **Avhengigheten kan byttes ut.** Editoren trenger bare listen over sideskift. Kommer den fra noe annet, for eksempel en tjeneste som bruker samme motor som PDF-en, kan Paged.js tas ut uten at editoren endres.
+
 ## Sikkerhet: bare `<body>`-innhold, ingen skript
 
 Dokumentmotoren tillater bare innhold i `<body>`, og skript skal forhindres – både i filarkivet og i webappen. `<style>` i innholdet støttes. Dette er forenlig med poc-en:
