@@ -152,6 +152,52 @@ Tallene er fra en hodeløs Chromium på en servermaskin med reservefonter, så d
 
 Et sideskift som egen `<hr>` rett etter en tabell ga en blank side i Paged.js. `break-before: page` på neste seksjon gjorde ikke det.
 
+## Sikkerhet: bare `<body>`-innhold, ingen skript
+
+Dokumentmotoren tillater bare innhold i `<body>`, og skript skal forhindres – både i filarkivet og i webappen. `<style>` i innholdet støttes. Dette er forenlig med poc-en:
+
+- **Dokumentet er bare `<body>`-innhold.** Hoveddokumentet og malene for topp- og bunntekst er HTML uten skript. Tomrom, delte blokker og annet midlertidig fjernes før HTML-en leses ut.
+- **Alt i `<head>` lages av appen** ut fra innstillingene: `@page`-regler, marger og fontlenker. Det lagres ikke i dokumentet.
+- **Paged.js er appens kode**, ikke dokumentets. Regelen trenger ikke noe unntak for dokumentinnhold.
+- **`<style>` i innholdet virker** i både editor og forhåndsvisning. Eksempelet «Lister og tellere» bruker det til CSS-tellere.
+
+### Test med fiendtlig innhold
+
+Et dokument med en `<script>` og et bilde med `onerror` ble kjørt gjennom forhåndsvisningen på tre måter:
+
+| Oppsett | Skript i dokumentet | Paged.js |
+| --- | --- | --- |
+| Som poc-en er i dag | Kjører, og når appen | Virker |
+| Iframe med `sandbox="allow-scripts"` | Kjører, men når ikke appen | Virker |
+| Sandkasse + CSP med nonce | Blokkert av nettleseren | Virker, riktig sidetall og brudd |
+
+I det siste oppsettet får bare skript med appens engangskode (nonce) kjøre. Appen og iframen kan ikke lese hverandre; resultatet kommer tilbake med `postMessage`. CSP-en som ble brukt:
+
+```
+default-src 'none'; script-src 'nonce-…'; style-src 'unsafe-inline' <fontkilde>;
+font-src <fontkilde>; img-src data: https:
+```
+
+`style-src 'unsafe-inline'` er nødvendig fordi både dokumentet og Paged.js bruker `<style>` og `style`-attributter.
+
+Testen ble gjort ved siden av poc-en. **Sandkasse og CSP er ikke bygget inn i `index.html`.**
+
+### Dette må endres fra poc-en
+
+- **Sandkasse og CSP på forhåndsvisningen**, som i testen.
+- **Paged.js og fonter fra egen server**, ikke fra CDN.
+- **Skrolling via meldinger.** Poc-en leser skrolleposisjonen rett fra iframen; det går ikke i en sandkasse.
+- **Editoren må rense innholdet.** Den er ikke en iframe: HTML-en settes rett inn i appens side, og der kjører et `onerror`-attributt selv om `<script>` ikke gjør det. Poc-en renser ingenting. Rensingen som finnes i dag, må stå foran editoren også.
+- **CSS i `<style>` bør vurderes for seg.** CSS kan ikke kjøre kode, men kan hente eksterne ressurser (`url()`, `@import`) og dekke over grensesnittet. `img-src` og `font-src` i CSP-en begrenser det første i forhåndsvisningen. I editoren ligger innholdet i appens egen side, så der gjelder appens CSP, og en regel i dokumentets `<style>` kan treffe appens elementer hvis den ikke avgrenses.
+
+### En felle
+
+En sandkasse-iframe som ligger utenfor det synlige vinduet, får ikke animasjonsrammer fra nettleseren. Paged.js venter på dem og blir hengende uten feilmelding. Iframen må ligge innenfor vinduet; `visibility: hidden` går bra.
+
+### Syncfusion
+
+PDF-motoren trenger ikke Paged.js, så JavaScript kan være avslått i konverteringen.
+
 ## Der Paged.js og Blink trolig skiller lag
 
 Dette er steder der poc-en har vist hva Paged.js gjør, og der Blinks utskriftsmotor etter all sannsynlighet gjør noe annet. Ingen av dem er bekreftet mot en ekte PDF.
@@ -211,6 +257,7 @@ Testene ble kjørt i et miljø uten tilgang til CDN-ene. Paged.js ble servert fr
 - **Ekte nedlasting fra Google Fonts** for alle tretten fontene, og at hver av dem finnes med vektene som etterspørres (400 og 700, rett og kursiv).
 - **Lokale og base64-innkapslede fonter.**
 - **Andre nettlesere**, og nettleserzoom ulik 100 %.
+- **Sandkasse og CSP i hele poc-en.** Bare forhåndsvisningen er prøvd isolert, i en egen test.
 
 ## Mulige neste steg
 
@@ -218,4 +265,5 @@ Testene ble kjørt i et miljø uten tilgang til CDN-ene. Paged.js ble servert fr
 2. Mål tiden per oppdatering for «Alt samlet» på vanlig PC og mobil.
 3. Vurder Blink som fasit: hent sideskiftene fra PDF-motoren i stedet for fra Paged.js.
 4. Bygg sidevisningen oppå en editor med dokumentmodell.
-5. Ulikt innhold på partalls- og oddetallssider, kapitteltittel i toppteksten, seksjoner med egne marger eller liggende sider.
+5. Bygg inn sandkasse, CSP og rensing av HTML foran editoren.
+6. Ulikt innhold på partalls- og oddetallssider, kapitteltittel i toppteksten, seksjoner med egne marger eller liggende sider.
