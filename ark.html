@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>A4-ark i editoren – pages-poc</title>
+<link rel="stylesheet" data-font="Inter" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<style>
+*{box-sizing:border-box}
+:root{--bg:#1e1e1e;--panel:#252526;--bar:#323639;--stage:#525659;--edge:#8a8a8a;--accent:#0e639c}
+body{margin:0;font-family:system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,2fr) auto minmax(0,3fr);height:100dvh;background:var(--bg);color:#fff}
+.top{background:var(--panel);padding:8px 10px;display:flex;flex-direction:column;gap:8px;max-height:60dvh;overflow:auto}
+summary{font-size:12px;cursor:pointer;padding:4px 0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:11px;padding-top:6px}
+.grid input{width:100%;background:#111;color:#fff;border:1px solid var(--edge);padding:4px;font-size:16px}
+.intro{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;line-height:1.4}
+.intro span{flex:1}
+.info{flex:none;width:36px;height:36px;border-radius:50%;background:#3a3d41;color:#fff;border:1px solid var(--edge);font-size:16px;font-weight:700}
+#om{max-width:min(92vw,440px);max-height:85dvh;background:#fff;color:#111;border:1px solid var(--edge);border-radius:10px;padding:16px;font-size:14px;line-height:1.5;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#om::backdrop{background:rgba(0,0,0,.45)}
+#om h2{margin:0 0 8px;font-size:16px}
+#om dl{margin:0}#om dt{font-weight:700;margin-top:10px}#om dd{margin:0}
+#om button{margin-top:14px;min-height:40px;padding:6px 16px;background:var(--accent);color:#fff;border:1px solid #111;border-radius:4px;font-size:14px}
+#om :focus-visible{outline:2px solid #111;outline-offset:2px}
+.bar b{font-weight:600}
+.pick{display:flex;align-items:center;gap:8px;font-size:12px}
+.pick select{flex:1;min-width:0;background:#111;color:#fff;border:1px solid var(--edge);padding:6px;font-size:16px}
+.chk{display:flex;align-items:center;gap:8px;font-size:12px;padding-top:8px}
+.chk input{width:20px;height:20px;accent-color:var(--accent)}
+.tools{display:flex;flex-wrap:wrap;gap:4px}
+.tools button{min-width:36px;min-height:36px;padding:4px 8px;background:#3a3d41;color:#fff;border:1px solid var(--edge);border-radius:4px;font-size:13px}
+.tools button[aria-pressed="true"]{background:var(--accent);border-color:#fff}
+.tools .sep{width:1px;background:#555;margin:4px 2px}
+:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.edwrap{overflow:auto;background:var(--stage);padding:10px;min-height:0}
+/* Samme tekstbredde og typografi som siden i forhåndsvisningen, så linjene brytes likt */
+#sheetBox{margin:0 auto}
+#sheet{position:relative;transform-origin:0 0}
+/* flow-root: siste avsnitts marg regnes med i høyden, ellers blir siste side for lang */
+/* Nettleseren bryter lange ord og harde mellomrom annerledes i redigerbar tekst; her skal det brytes som i PDF-en */
+#ed{position:relative;display:flow-root;box-sizing:border-box;width:100%;color:#000;outline:none;overflow-wrap:normal;line-break:auto;-webkit-nbsp-mode:normal}
+#sheet:focus-within{outline:2px solid #fff;outline-offset:2px}
+/* Tomrom mellom to sider. Ligger i teksten, men fjernes før HTML-en sendes videre */
+.pgap{display:block;column-span:all;user-select:none}
+/* To opp: bruddet mellom venstre og høyre side i et oppslag er et tvunget spalteskift */
+.pgap.col,.pgap[data-role=skip]{column-span:none;break-before:column}
+.pgap.lead{column-span:none}
+#paper,#marks{position:absolute;inset:0;pointer-events:none}
+#paper>*{position:absolute;width:210mm;height:297mm;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+#marks>*{position:absolute;pointer-events:auto;cursor:text}
+#marks [contenteditable]:focus{outline:2px solid #0b62c4;outline-offset:-2px}
+.pn{white-space:nowrap}
+#src{display:block;width:100%;height:100%;min-height:100%;background:#111;color:#ddd;border:1px solid var(--edge);font-family:ui-monospace,monospace;font-size:13px;padding:8px;resize:none}
+[hidden]{display:none!important}
+.bar{background:var(--bar);padding:4px 10px;font-size:12px;display:flex;justify-content:space-between}
+.stage{position:relative;background:var(--stage);min-height:0}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:none}
+.hide{visibility:hidden;pointer-events:none}
+#twoBtn{display:none}
+@media (min-width:1200px){#twoBtn{display:inline-block}}
+@media (min-width:900px){
+  body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .top{grid-column:1}.edwrap{grid-column:1;grid-row:2}
+  .bar{grid-column:2;grid-row:1;align-items:center}.stage{grid-column:2;grid-row:2}
+}
+</style>
+<style id="contentCss"></style>
+</head>
+<body>
+<div class="top">
+  <p class="intro"><span><a href="./" style="color:#9cd0ff">← Oversikt</a> · <b>Editor:</b> skriv rett på A4-arkene. <b>Kontroll:</b> samme HTML delt i sider av Paged.js. De to skal være like.</span>
+    <button type="button" class="info" popovertarget="om" aria-label="Hva viser denne siden?">?</button></p>
+  <div id="om" popover>
+    <h2>Hva viser denne poc-en?</h2>
+    <dl>
+      <dt>Editoren</dt>
+      <dd>Ett redigerbart felt, tegnet som A4-ark med marger, topp- og bunntekst. Du kan også skrive i topp- og bunnteksten.</dd>
+      <dt>Kontrollen</dt>
+      <dd>Den samme HTML-en, delt i sider av Paged.js. Den viser hva nettlesermotoren bak PDF-en (Blink) ventes å lage.</dd>
+      <dt>Paged.js</dt>
+      <dd>Et åpent JavaScript-bibliotek som deler vanlig HTML og CSS i sider i nettleseren. Det bestemmer sideskiftene, og editoren tegner arkene etter dem.</dd>
+      <dt>Virker editoren uten Paged.js?</dt>
+      <dd>Nei. Editoren tegner arkene selv, men vet ikke hvor sidene brytes. Det får den fra Paged.js. Kontrollen kan likevel kjøre skjult, så brukeren bare ser editoren.</dd>
+      <dt>Målet</dt>
+      <dd>At editor og kontroll blir like, side for side. Da ser du PDF-en mens du skriver. Poc-en er ikke sammenlignet med en ekte Syncfusion-PDF ennå.</dd>
+    </dl>
+    <button type="button" popovertarget="om" popovertargetaction="hide">Lukk</button>
+  </div>
+  <label class="pick">Eksempel <select id="doc"></select></label>
+  <details>
+    <summary>Marger, topptekst og bunntekst</summary>
+    <div class="grid">
+      <label>Topp (mm)<input id="mt" type="number" inputmode="decimal" value="12"></label>
+      <label>Topptekst (mm)<input id="hh" type="number" inputmode="decimal" value="18"></label>
+      <label>Luft under (mm)<input id="hg" type="number" inputmode="decimal" value="6"></label>
+      <label>Bunn (mm)<input id="mb" type="number" inputmode="decimal" value="10"></label>
+      <label>Bunntekst (mm)<input id="fh" type="number" inputmode="decimal" value="14"></label>
+      <label>Luft over (mm)<input id="fg" type="number" inputmode="decimal" value="6"></label>
+      <label><span id="lml">Indre (mm)</span><input id="ml" type="number" inputmode="decimal" value="15"></label>
+      <label><span id="lmr">Ytre (mm)</span><input id="mr" type="number" inputmode="decimal" value="25"></label>
+      <label>Enker/horunger (linjer)<input id="wo" type="number" inputmode="numeric" min="0" max="5" value="2"></label>
+    </div>
+    <label class="chk"><input id="mirror" type="checkbox" checked> Venstre- og høyresider (speilvendte marger)</label>
+    <label class="chk"><input id="first1" type="checkbox" checked> Egen forside (side 1 har egne marger, topp- og bunntekst)</label>
+    <div class="grid">
+      <label>Topp s. 1 (mm)<input id="mt1" type="number" inputmode="decimal" value="12"></label>
+      <label>Topptekst s. 1 (mm)<input id="hh1" type="number" inputmode="decimal" value="32"></label>
+      <label>Luft under s. 1 (mm)<input id="hg1" type="number" inputmode="decimal" value="10"></label>
+      <label>Bunn s. 1 (mm)<input id="mb1" type="number" inputmode="decimal" value="10"></label>
+      <label>Bunntekst s. 1 (mm)<input id="fh1" type="number" inputmode="decimal" value="10"></label>
+      <label>Luft over s. 1 (mm)<input id="fg1" type="number" inputmode="decimal" value="10"></label>
+      <label><span id="lml1">Indre s. 1 (mm)</span><input id="ml1" type="number" inputmode="decimal" value="30"></label>
+      <label><span id="lmr1">Ytre s. 1 (mm)</span><input id="mr1" type="number" inputmode="decimal" value="30"></label>
+    </div>
+    <label class="chk"><input id="keepH" type="checkbox" checked> Hold overskrift sammen med neste avsnitt</label>
+    <label class="chk"><input id="keepP" type="checkbox"> Hold avsnitt samlet (del aldri et avsnitt)</label>
+    <label class="chk"><input id="bleed" type="checkbox" checked> Topp- og bunntekst fyller ut til papirkanten</label>
+  </details>
+  <div class="tools" role="toolbar" aria-label="Formatering" aria-controls="ed">
+    <button type="button" data-cmd="bold" aria-label="Fet"><b>F</b></button>
+    <button type="button" data-cmd="italic" aria-label="Kursiv"><i>K</i></button>
+    <button type="button" data-cmd="underline" aria-label="Understreket"><u>U</u></button>
+    <span class="sep" aria-hidden="true"></span>
+    <button type="button" data-block="h1" aria-label="Overskrift 1">H1</button>
+    <button type="button" data-block="h2" aria-label="Overskrift 2">H2</button>
+    <button type="button" data-block="p" aria-label="Avsnitt">¶</button>
+    <button type="button" data-cmd="insertUnorderedList" aria-label="Punktliste">•&nbsp;Liste</button>
+    <button type="button" data-cmd="justifyFull" aria-label="Blokkjustert">Juster</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button type="button" data-ins="cols">2 spalter</button>
+    <button type="button" data-ins="img">Bilde</button>
+    <button type="button" data-ins="pb">Sideskift</button>
+    <button type="button" data-ins="lorem">+ Avsnitt</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button type="button" data-cmd="undo" aria-label="Angre">↶</button>
+    <button type="button" id="srcBtn" aria-pressed="false">HTML</button>
+    <button type="button" id="twoBtn" aria-pressed="true">To opp</button>
+  </div>
+</div>
+<div class="edwrap" id="edwrap">
+  <div id="sheetBox"><div id="sheet">
+    <div id="paper" aria-hidden="true"></div>
+    <div id="ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Dokumentinnhold" spellcheck="false"></div>
+    <div id="marks" aria-hidden="true"></div>
+  </div></div>
+  <textarea id="src" aria-label="HTML-kilde" spellcheck="false" hidden></textarea>
+</div>
+<div class="bar"><b>Kontroll · Paged.js</b><span role="status"><span id="st">Klar</span> · <span id="pg">Laster...</span></span></div>
+<div class="stage" id="stage">
+  <iframe id="fA" title="Forhåndsvisning"></iframe>
+  <iframe id="fB" title="Forhåndsvisning (buffer)" class="hide" aria-hidden="true"></iframe>
+</div>
+<script src="eksempler.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const ed = $('ed'), src = $('src'), edwrap = $('edwrap'), sheet = $('sheet'), marks = $('marks'), paper = $('paper');
+const v = i => parseFloat($(i).value) || 0;
+
+function setDoc() { ed.innerHTML = docHtml(); }
+setDoc();
+
+const on = id => $(id).checked;
+
+// Én kilde for innholdsstilen: brukes både i editoren (#ed) og i forhåndsvisningen (main)
+const contentCss = s => `
+  ${s} { font-family:'${F.body[0]}',${F.body[1]}; font-size:10.5pt; line-height:1.5; }
+  ${s} h1, ${s} h2, ${s} h3, ${s} h4 { font-family:'${F.head[0]}',${F.head[1]}; }` + (F.alt ? `
+  ${s} .f3, ${s} .f3 th, ${s} .f3 td { font-family:'${F.alt[0]}',${F.alt[1]}; }` : '') + `
+  ${s} h1, ${s} h2, ${s} h3 { break-after:avoid; }
+  ${s} img { max-width:100%; break-inside:avoid; }
+  ${s} hr.pb { break-after:page; border:0; margin:0; height:0; }
+  ${s} tr[data-nb] { break-inside:avoid; }
+  ${s} section.del + section.del { break-before:page; }
+  /* marg øverst i en spalteblokk skyver bare første spalte ned, så spaltene starter ulikt */
+  ${s} [style*="column-count"] > :first-child, ${s} [style*="column-span"] + *, ${s} [data-cont] { margin-top:0; }
+  ${s} [style*="column-count"] > :last-child { margin-bottom:0; }` + (on('keepP') ? `
+  ${s} p, ${s} li { break-inside:avoid; }` : '');
+
+const MM = 96 / 25.4, GAP = 14;
+// Venstre og høyre marg for side n. Speilvendt: oddetallssider er høyresider, med indre marg til venstre
+const baseSide = n => on('mirror') && n % 2 === 0 ? { l: v('mr'), r: v('ml') } : { l: v('ml'), r: v('mr') };
+const side = n => own1(n) ? { l: v('ml1'), r: v('mr1') } : baseSide(n);
+// Side 1 kan ha egne høyder på topp- og bunntekst; uten sidetall gjelder resten av dokumentet
+const own1 = n => on('first1') && n === 1;
+const hhOf = n => v(own1(n) ? 'hh1' : 'hh'), fhOf = n => v(own1(n) ? 'fh1' : 'fh');
+const mtOf = n => v(own1(n) ? 'mt1' : 'mt'), mbOf = n => v(own1(n) ? 'mb1' : 'mb');
+// luften hører til topp-/bunnteksten: uten topptekst (høyde 0) er det heller ingen luft
+const hgOf = n => hhOf(n) > 0 ? v(own1(n) ? 'hg1' : 'hg') : 0, fgOf = n => fhOf(n) > 0 ? v(own1(n) ? 'fg1' : 'fg') : 0;
+const topH = (n = 2) => mtOf(n) + hhOf(n) + hgOf(n), botH = (n = 2) => fgOf(n) + fhOf(n) + mbOf(n);
+// To opp med speilvendte marger vises som bokoppslag: side 1 står alene til høyre
+const book = () => two() && on('mirror');
+// Speilvendt: tekstspalten står stille i editoren og arkene forskyves, så det må være plass til begge
+const shift = () => on('mirror') ? Math.abs(v('ml') - v('mr')) : 0;
+const colX = () => on('mirror') ? Math.max(v('ml'), v('mr')) : v('ml');
+
+// Maler for topp- og bunntekst. .pn er sidetallet: fylles av editoren, og av CSS-tellere i forhåndsvisningen
+const PN = '<span class="pn" contenteditable="false"></span>';
+const tpl = {
+  h: `<span class="logo">B</span><span><strong>BEDRIFT AS</strong><br>Avtale og rapport 2026</span><span class="r">Ref. 2026-0142<br>03.12.2026</span>`,
+  f: `<span>Bedrift AS &bull; Storgata 1, 0155 Oslo<br>Org.nr. 999 999 999 MVA &bull; post@bedrift.example</span><span class="r">${PN}</span>`,
+  h1: `<span class="logo">B</span><span><strong>BEDRIFT AS</strong><br>Avtale og rapport 2026 &bull; Forside</span><span class="r">Konfidensielt<br>Ref. 2026-0142</span>`,
+  f1: `<span>Bedrift AS &bull; Storgata 1, 0155 Oslo &bull; Telefon 22 00 00 00<br>Org.nr. 999 999 999 MVA &bull; post@bedrift.example &bull; www.bedrift.example</span><span class="r">${PN}</span>`
+};
+const band = t => `<div class="${t[0] === 'h' ? 'hd' : 'ft'}${t[1] ? ' first' : ''}">${tpl[t]}</div>`;
+
+// inner=true: stil for forhåndsvisningen, der boksen må trekkes ut av margboksen med negative marger
+function chromeCss(inner) {
+  const even = inner ? '.pagedjs_left_page' : '.even';
+  const out = (sel, s, n) => `
+  ${sel} .hd, ${sel} .ft { width:auto; margin:0 -${s.r}mm 0 -${s.l}mm; }
+  ${sel} .hd { padding:${mtOf(n)}mm ${s.r}mm 0 ${s.l}mm; height:${mtOf(n) + hhOf(n)}mm; position:relative; top:-${mtOf(n)}mm; }
+  ${sel} .ft { padding:0 ${s.r}mm ${mbOf(n)}mm ${s.l}mm; height:${fhOf(n) + mbOf(n)}mm; }`;
+  // høyde 0 betyr ingen topp- eller bunntekst
+  const hide = (sel, n) => `
+  ${sel} .hd { display:${hhOf(n) > 0 ? 'flex' : 'none'}; } ${sel} .ft { display:${fhOf(n) > 0 ? 'flex' : 'none'}; }`;
+  return `
+  .hd, .ft { box-sizing:border-box; height:100%; width:100%; display:flex; align-items:center; gap:3mm; padding:0 3mm; font:8pt/1.35 'Inter',sans-serif; text-align:left; overflow:hidden; }
+  .hd { background:#dcebfa; color:#0b3a6b; border-bottom:.6mm solid #0b62c4; }
+  .ft { background:#fdf0d5; color:#5a3d00; border-top:.6mm solid #d98e04; }
+  .hd .logo { flex:none; width:9mm; height:9mm; border-radius:50%; background:#0b62c4; color:#fff; font-weight:700; font-size:12pt; display:grid; place-items:center; }
+  .hd .r, .ft .r { margin-left:auto; text-align:right; }
+  .hd.first { background:#0b3a6b; color:#fff; border-bottom-color:#f2b705; }
+  .hd.first .logo { background:#f2b705; color:#0b3a6b; }
+  .ft.first { background:#e3f4e1; color:#1d4d1a; border-top-color:#2e8b27; }` + (inner ? `
+  .pn::after { content:"Side " counter(page) " av " counter(pages); }` : '') + (on('mirror') ? `
+  /* venstresider: sidetall og referanse ytterst */
+  ${even} .hd, ${even} .ft { flex-direction:row-reverse; text-align:right; }
+  ${even} .hd .r, ${even} .ft .r { margin:0 auto 0 0; text-align:left; }` : '') + (inner ? hide('.pagedjs_page', 2) + (on('first1') ? hide('.pagedjs_first_page', 1) : '') : '') + (inner && on('bleed') ? out('.pagedjs_page', baseSide(1), 2) + (on('mirror') ? out('.pagedjs_left_page', baseSide(2), 2) : '') + (on('first1') ? out('.pagedjs_first_page', side(1), 1) : '') + `
+  .pagedjs_margin, .pagedjs_margin-content, .pagedjs_margin-top, .pagedjs_margin-bottom { overflow:visible !important; }` : '');
+}
+
+// To opp: editoren er to spalter (venstre og høyre side), og hvert oppslag er en egen rad
+const wide = matchMedia('(min-width:1200px)');
+const two = () => wide.matches && $('twoBtn').getAttribute('aria-pressed') === 'true';
+const sheetW = () => (two() ? 2 : 1) * (210 + shift()) * MM + (two() ? GAP : 0);
+
+function styleEditor() {
+  $('lml').textContent = on('mirror') ? 'Indre (mm)' : 'Venstre (mm)';
+  $('lmr').textContent = on('mirror') ? 'Ytre (mm)' : 'Høyre (mm)';
+  $('lml1').textContent = on('mirror') ? 'Indre s. 1 (mm)' : 'Venstre s. 1 (mm)';
+  $('lmr1').textContent = on('mirror') ? 'Ytre s. 1 (mm)' : 'Høyre s. 1 (mm)';
+  const cw = 210 - v('ml') - v('mr'), pw = 210 + shift();
+  $('contentCss').textContent = contentCss('#ed') + chromeCss() +
+    `#sheet { width:${sheetW()}px; }
+     #ed { padding:${topH()}mm ${pw - colX() - cw}mm 0 ${colX()}mm; ${two() ? `column-count:2; column-gap:calc(${pw - cw}mm + ${GAP}px);` : ''} }
+     #ed hr.pb { border-top:1px dashed #c00; margin:2mm 0; }`;
+  fitEditor();
+}
+function fitEditor() {
+  // transform og ikke zoom: zoom legger ut teksten på nytt med litt andre mål, og da kan linjer brytes annerledes
+  const z = Math.min(1, (edwrap.clientWidth - 20) / sheet.offsetWidth);
+  sheet.style.transform = z < 1 ? `scale(${z})` : '';
+  sizeBox();
+  paginate();
+}
+// transform krymper ikke plassen arket tar, så rammen rundt får den skalerte størrelsen
+function sizeBox() {
+  const z = scale(), box = $('sheetBox');
+  box.style.width = sheet.offsetWidth * z + 'px'; box.style.height = sheet.offsetHeight * z + 'px';
+}
+new ResizeObserver(sizeBox).observe(sheet);
+
+// Sideskift fra siste forhåndsvisning: { i: elementnr. i dokumentrekkefølge, off: tegn inn i elementet, page }
+let breaks = [];
+// Forholdet mellom skjermpiksler og CSS-piksler inne i arket, uavhengig av hvordan nettleseren regner zoom
+const scale = () => sheet.getBoundingClientRect().width / sheetW();
+
+// Legger et tomrom i teksten ved hvert sideskift, så hver side blir et helt A4-ark
+function paginate() {
+  if (sheet.hidden) return;
+  const keep = edwrap.scrollTop, sel = getSelection();
+  // markøren huskes som tegnposisjon, fordi noder som flyttes mister den
+  const pos = (n, o) => { const r = document.createRange(); r.selectNodeContents(ed); r.setEnd(n, o); return r.toString().length; };
+  const caret = sel.rangeCount && ed.contains(sel.anchorNode) && ed.contains(sel.focusNode) ? [pos(sel.anchorNode, sel.anchorOffset), pos(sel.focusNode, sel.focusOffset)] : null;
+  unsplit(ed);
+  ed.style.paddingBottom = 0;
+  untable(ed);
+  const els = ed.querySelectorAll('*'), targets = breaks.map(b => els[b.i]);
+  fixTables();
+  const k = scale(), T = two(), A4 = 297 * MM, tot = breaks.length + 1;
+  const y = e => (e.getBoundingClientRect().top - sheet.getBoundingClientRect().top) / k;
+  const gap = role => {
+    const g = document.createElement('span');
+    g.className = 'pgap' + (role === 'row' ? '' : role === 'lead' ? ' lead' : ' col');
+    g.dataset.role = role; g.contentEditable = 'false';
+    return g;
+  };
+  // to opp: teksten i et oppslag starter på høyden til siden med lavest topp, og den andre siden skyves ned
+  const off = book() ? 1 : 0, left = n => T && (n - 1 + off) % 2 === 0;
+  const base = n => left(n) && n < tot ? Math.min(topH(n), topH(n + 1)) : topH(n);
+  ed.style.paddingTop = base(1) + 'mm';
+  if (off) ed.prepend(gap('lead'), gap('skip'));
+  else if (topH(1) > base(1)) { const g = gap('lead'); g.style.height = topH(1) - base(1) + 'mm'; ed.prepend(g); }
+  // forsiden kan ha andre sidemarger: innholdet på side 1 legges i en midlertidig ramme med egen bredde
+  const s1 = side(1), b1 = baseSide(1), frame = s1.l !== b1.l || s1.r !== b1.r;
+  const wrap1 = g => {
+    if (g) { let c = g; while (c.parentNode !== ed) c = c.parentNode; if (c !== g) hoist(g, c); }
+    const w = document.createElement('div');
+    w.dataset.p1 = '1'; w.style.cssText = `margin-left:${s1.l - b1.l}mm;width:${210 - s1.l - s1.r}mm`;
+    const kids = [...ed.childNodes].filter(c => !(c.nodeType === 1 && c.classList.contains('pgap')));
+    w.append(...(g ? kids.slice(0, kids.findIndex(c => g.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) >>> 0) : kids));
+    g ? g.before(w) : ed.append(w);
+  };
+  let top = 0;
+  breaks.forEach((b, j) => {
+    const el = targets[j]; if (!el || !el.isConnected) return;
+    // to opp: annethvert brudd går til høyre side i samme oppslag, resten starter et nytt ark under
+    const side2 = left(j + 1), g = gap(side2 ? 'col' : 'row');
+    let n = null;
+    if (b.off > 0) {
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let left = b.off;
+      while ((n = w.nextNode()) && left >= n.length) left -= n.length;
+      if (n && left > 0) n = n.splitText(left);
+    }
+    (n || el).before(g);
+    // brudd i en tabell: tabellen deles i to mellom radene, og fortsettelsen får kolonnebredder og overskriftsrad
+    for (let row; (row = g.parentElement.closest('tr')) && ed.contains(row);) {
+      let start = true;
+      for (let e = g; start && e !== row; e = e.parentNode)
+        for (let p = e.previousSibling; p; p = p.previousSibling) if (p.nodeType === 1 || p.textContent.trim()) { start = false; break; }
+      // rader med flere celler deles aldri; en rad med én celle (layout) kan deles midt i
+      if (row.cells.length > 1 || start) row.before(g);
+      hoist(g, row.closest('table'));
+      const head = g.previousSibling, tail = g.nextSibling;
+      if (!tail || tail.tagName !== 'TABLE') break;
+      const cg = head.querySelector(':scope > colgroup[data-tmp]'), th = head.tHead;
+      if (th) { const c = th.cloneNode(true); c.dataset.tmp = '1'; c.contentEditable = 'false'; tail.prepend(c); }
+      if (cg) tail.prepend(cg.cloneNode(true));
+    }
+    // to opp: et brudd inne i en spalteblokk ville bare brutt den indre spalten, så blokka deles i to rundt bruddet
+    if (T) for (let c; (c = g.parentElement.closest('[style*="column-count"]')) && ed.contains(c);) hoist(g, c);
+    if (frame && j === 0) wrap1(g);
+    if (side2) { g.style.height = topH(j + 2) - base(j + 1) + 'mm'; return; }
+    // høyt nok til at neste ark starter rett under dette, også når siden ikke er full
+    const lead = base(j + 2) * MM, h = Math.max(top + A4 + GAP + lead - y(g), GAP + lead);
+    g.style.height = h + 'px'; g.dataset.pad = h - lead;
+    top = y(g) + h - lead;
+  });
+  // uten dette ville en enslig siste side blitt balansert ut over begge spaltene
+  if (frame && !breaks.length) wrap1();
+  if (left(tot)) ed.append(gap('end'));
+  ed.style.paddingBottom = Math.max(0, top + A4 - (ed.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top) / k) + 'px';
+  edwrap.scrollTop = keep;
+  if (caret && sel.rangeCount && ed.contains(sel.anchorNode) ? pos(sel.anchorNode, sel.anchorOffset) !== caret[0] : caret) {
+    const at = n => {
+      const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+      for (let t, last = null; ; last = t) { t = w.nextNode(); if (!t) return last ? [last, last.length] : [ed, 0]; if (n <= t.length) return [t, n]; n -= t.length; }
+    };
+    sel.setBaseAndExtent(...at(caret[0]), ...at(caret[1]));
+  }
+  drawChrome();
+}
+
+// Flytter g ut av blokka c ved å dele c (og alt mellom) i en del før og en del etter g
+function hoist(g, c) {
+  for (let node = g; node.parentNode !== c.parentNode;) {
+    const head = node.parentNode, tail = head.cloneNode(false);
+    head.dataset.head = tail.dataset.cont = '1';
+    // bare selve avsnittet som deles: på spalteblokka ville det strukket siste linje i alle avsnitt
+    if (head !== c && getComputedStyle(head).textAlign === 'justify') head.style.textAlignLast = 'justify';
+    while (node.nextSibling) tail.append(node.nextSibling);
+    head.after(node, tail);
+    // fortsettelsen skal ikke telle på nytt: nummererte lister fortsetter, og CSS-tellere økes eller nullstilles ikke
+    if (head.tagName === 'OL') tail.start = head.start + head.querySelectorAll(':scope > li').length;
+    else if (head.tagName === 'LI') { tail.style.counterIncrement = 'list-item 0'; tail.style.listStyleType = 'none'; }
+    else if (head.tagName !== 'UL') { tail.style.counterIncrement = 'none'; tail.style.counterReset = 'none'; }
+  }
+}
+// Fjerner sidemellomrom og setter delte blokker sammen igjen
+function unsplit(root) {
+  root.querySelectorAll('.pgap, [data-tmp]').forEach(g => g.remove());
+  root.querySelectorAll('[data-p1]').forEach(w => w.replaceWith(...w.childNodes));
+  root.querySelectorAll('[data-cont]').forEach(t => {
+    const h = t.previousSibling;
+    if (h && h.nodeType === 1 && h.dataset.head) { h.append(...t.childNodes); t.remove(); } else delete t.dataset.cont;
+  });
+  root.querySelectorAll('[data-head]').forEach(h => {
+    delete h.dataset.head; h.style.textAlignLast = '';
+    if (!h.getAttribute('style')) h.removeAttribute('style');
+  });
+}
+
+// Ark, topptekst og bunntekst tegnes i egne lag under og over teksten, så de aldri havner i dokumentet
+function drawChrome() {
+  paper.textContent = '';
+  if (sheet.hidden) return;
+  const box = sheet.getBoundingClientRect(), k = scale();
+  const rows = [0], T = two(), off = book() ? 1 : 0, pitch = (210 + shift()) * MM + GAP;
+  ed.querySelectorAll('.pgap[data-role=row]').forEach(g => rows.push((g.getBoundingClientRect().top - box.top) / k + +g.dataset.pad));
+  const tot = ed.querySelectorAll('.pgap[data-role=row], .pgap[data-role=col]').length + 1, full = on('bleed'), seen = new Set();
+  for (let j = 0; j < tot; j++) {
+    const n = j + 1, s = side(n), slot = j + off, top = rows[T ? slot >> 1 : j] ?? rows[rows.length - 1];
+    const hh = hhOf(n), fh = fhOf(n), mt = mtOf(n), mb = mbOf(n);
+    const x = (colX() - baseSide(n).l) * MM + (T && slot % 2 ? pitch : 0);
+    const pg = document.createElement('div');
+    pg.style.top = top + 'px'; pg.style.left = x + 'px';
+    paper.append(pg);
+    const draw = (kind, y, h, pad) => {
+      if (!(kind === 'h' ? hh : fh)) return;
+      const t = kind + (on('first1') && n === 1 ? '1' : ''), key = kind + n;
+      let d = marks.querySelector(`[data-k="${key}"]`);
+      if (!d) { d = document.createElement('div'); d.dataset.k = key; marks.append(d); }
+      seen.add(d);
+      d.className = on('mirror') && n % 2 === 0 ? 'even' : '';
+      d.style.cssText = `top:${top + y * MM}px;height:${h}mm;left:${full ? x : x + s.l * MM}px;width:${full ? 210 : 210 - s.l - s.r}mm`;
+      // boksen det skrives i røres ikke, ellers mister den markøren
+      if (d.dataset.t !== t || !d.contains(document.activeElement)) {
+        d.dataset.t = t; d.innerHTML = band(t);
+        d.firstChild.contentEditable = 'true';
+        d.firstChild.setAttribute('role', 'textbox');
+        d.firstChild.setAttribute('aria-label', (kind === 'h' ? 'Topptekst' : 'Bunntekst') + (t[1] ? ', side 1' : ''));
+      }
+      d.querySelectorAll('.pn').forEach(e => e.textContent = `Side ${n} av ${tot}`);
+      // utfallende: boksen dekker også margen utenfor, helt ut til papirkanten
+      d.firstChild.style.padding = full ? pad : '';
+    };
+    draw('h', full ? 0 : mt, full ? mt + hh : hh, `${mt}mm ${s.r}mm 0 ${s.l}mm`);
+    draw('f', 297 - mb - fh, full ? fh + mb : fh, `0 ${s.r}mm ${mb}mm ${s.l}mm`);
+  }
+  [...marks.children].forEach(d => seen.has(d) || d.remove());
+}
+
+// Skriving i en topp- eller bunntekst lagres i malen og slår gjennom på alle sider
+marks.addEventListener('input', e => {
+  const d = e.target.closest('[data-k]'); if (!d) return;
+  const c = d.firstChild.cloneNode(true);
+  c.querySelectorAll('.pn').forEach(x => x.textContent = '');
+  c.querySelectorAll('[style]').forEach(x => x.style.padding = '');
+  tpl[d.dataset.t] = c.innerHTML;
+  drawChrome(); sched();
+});
+
+// Dokumentet uten sidemellomrom; med merk=true nummereres elementene for forhåndsvisningen
+function cleanHtml(merk) {
+  const doc = ed.cloneNode(true);
+  unsplit(doc);
+  if (merk) doc.querySelectorAll('*').forEach((e, i) => e.setAttribute('data-i', i));
+  doc.querySelectorAll('table').forEach(t => {
+    const cols = t.dataset.cols && t.dataset.cols.split(',').map(Number), tw = t.dataset.tw;
+    untable(t);
+    if (!merk) return;
+    // forhåndsvisningen deler tabellen i biter per side: bredden må stå på hver celle, og rader med flere celler holdes hele
+    [...t.rows].forEach(r => {
+      if (r.cells.length > 1) r.dataset.nb = '1';
+      let i = 0;
+      if (cols) [...r.cells].forEach(c => { let w = 0; for (let k = 0; k < c.colSpan; k++) w += cols[i++] || 0; c.style.width = w + '%'; c.style.boxSizing = 'border-box'; });
+    });
+    if (cols) { t.style.tableLayout = 'fixed'; t.style.width = tw + '%'; }
+  });
+  return doc.innerHTML;
+}
+
+// Låser kolonnebreddene til det tabellen naturlig får, så de er like i alle biter og i forhåndsvisningen
+function fixTables() {
+  ed.querySelectorAll('table').forEach(t => {
+    const rows = [...t.rows]; if (!rows.length) return;
+    const ref = rows.find(r => [...r.cells].every(c => c.colSpan === 1)) || rows[0];
+    // i to opp kan tabellen ligge over flere spalter, så bredden hentes fra én rad og ikke fra hele tabellen
+    const cw = [...ref.cells].map(c => c.getBoundingClientRect().width), rw = cw.reduce((a, c) => a + c, 0);
+    const probe = document.createElement('div'); t.before(probe);
+    const avail = probe.getBoundingClientRect().width;
+    probe.remove();
+    if (!avail || !rw) return;
+    const cols = [], tw = rw / avail * 100;
+    [...ref.cells].forEach((c, i) => { for (let k = 0; k < c.colSpan; k++) cols.push(cw[i] / rw * 100 / c.colSpan); });
+    t.dataset.cols = cols.map(x => x.toFixed(3)).join(','); t.dataset.tw = (tw > 99 ? 100 : tw).toFixed(3);
+    t.dataset.ow = t.style.width; t.dataset.ol = t.style.tableLayout;
+    t.style.tableLayout = 'fixed'; t.style.width = t.dataset.tw + '%';
+    const g = document.createElement('colgroup'); g.dataset.tmp = '1';
+    g.innerHTML = cols.map(w => `<col style="width:${w.toFixed(3)}%">`).join('');
+    t.prepend(g);
+  });
+}
+function untable(root) {
+  (root.matches('table') ? [root] : root.querySelectorAll('table')).forEach(t => {
+    if (!('cols' in t.dataset)) return;
+    t.style.width = t.dataset.ow || ''; t.style.tableLayout = t.dataset.ol || '';
+    for (const k of ['cols', 'tw', 'ow', 'ol']) delete t.dataset[k];
+    if (!t.getAttribute('style')) t.removeAttribute('style');
+  });
+}
+
+new ResizeObserver(fitEditor).observe(edwrap);
+
+let act = $('fA'), buf = $('fB'), rid = 0, tm;
+
+function buildHtml(id) {
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8">
+  ${fam().map(f => `<link rel="stylesheet" data-pagedjs-ignore href="${fontUrl(f)}">`).join('')}
+  <style>
+    @page { size: A4; margin: ${topH()}mm ${v('mr')}mm ${botH()}mm ${v('ml')}mm;
+      @top-center { content: element(h); height: ${v('hh')}mm; width:100%; }
+      @bottom-center { content: element(f); height: ${v('fh')}mm; width:100%; }
+    }
+    ${on('mirror') ? `@page :left { margin: ${topH()}mm ${v('ml')}mm ${botH()}mm ${v('mr')}mm; }` : ''}
+    ${on('first1') ? `@page :first { margin: ${topH(1)}mm ${v('mr1')}mm ${botH(1)}mm ${v('ml1')}mm;
+      @top-center { content: element(h1); height: ${hhOf(1)}mm; } @bottom-center { content: element(f1); height: ${fhOf(1)}mm; } }` : ''}
+    html { overflow-x:hidden; }
+    body { font-family:'Inter',sans-serif; margin:0; overflow:hidden; background:#525659; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    ${contentCss('main')}
+    .pagedjs_pages { display:flex; flex-direction:column; align-items:center; gap:14px; padding:14px 0; transform-origin:top center; }
+    ${two() ? `.pagedjs_pages { display:grid; grid-template-columns:repeat(2,max-content); justify-content:center; }` : ''}
+    ${book() ? `.pagedjs_first_page { grid-column:2; }` : ''}
+    .pagedjs_page { background:#fff; box-shadow:0 2px 10px rgba(0,0,0,.4); flex-shrink:0; }
+    ${chromeCss(true)}
+    .h { position:running(h); } .h1 { position:running(h1); }
+    .f { position:running(f); } .f1 { position:running(f1); }
+    .h { height:${v('hh')}mm; } .f { height:${v('fh')}mm; } .h1 { height:${hhOf(1)}mm; } .f1 { height:${fhOf(1)}mm; }
+    .pagedjs_margin-top, .pagedjs_margin-bottom { grid-template-columns:0 1fr 0 !important; }
+    .pagedjs_margin-content, .h, .h1, .f, .f1 { width:100%; }
+    /* Topptekst under toppmargen og bunntekst under luften, som i editoren */
+    .pagedjs_margin-top-center { align-self:start; margin-top:${mtOf(2)}mm; }
+    .pagedjs_margin-bottom-center { align-self:start; margin-top:${fgOf(2)}mm; }
+    ${on('first1') ? `.pagedjs_first_page .pagedjs_margin-top-center { margin-top:${mtOf(1)}mm; } .pagedjs_first_page .pagedjs_margin-bottom-center { margin-top:${fgOf(1)}mm; }` : ''}
+    /* Paged.js skjuler originalene og setter display på kopiene i margboksen */
+    .pagedjs_margin :is(.h, .h1, .f, .f1) { display:block !important; }
+  </style>
+  <script>window.PagedConfig={auto:false};<\/script>
+  <script src="https://unpkg.com/pagedjs@0.4.3/dist/paged.polyfill.js"><\/script>
+  </head><body>
+  <div class="h">${band('h')}</div>
+  <div class="f">${band('f')}</div>
+  ${on('first1') ? `<div class="h1">${band('h1')}</div><div class="f1">${band('f1')}</div>` : ''}
+  <main>${cleanHtml(true)}</main>
+  <script>
+    const fit = () => {
+      const p = document.querySelector('.pagedjs_pages'); if (!p) return;
+      const s = Math.min(1, innerWidth / ${two() ? 1630 : 820});
+      p.style.transform = s < 1 ? 'scale(' + s + ')' : '';
+      // transform krymper ikke layout-høyden, så body klippes til den skalerte høyden
+      document.body.style.height = s < 1 ? p.offsetHeight * s + 'px' : '';
+    };
+    addEventListener('resize', fit);
+    // Paged.js kjenner ikke widows/orphans. Her flyttes bruddet opp før sidens overløp klippes av.
+    const WO = ${Math.round(v('wo'))}, KEEP = ${on('keepH')};
+    // Linjer telles i dokumentrekkefølge: Paged.js legger overløpet i en nabospalte, så y-verdiene starter på nytt der
+    const countLines = r => {
+      let n = 0, prev = null;
+      for (const c of r.getClientRects()) { if (!c.width) continue; if (prev === null || Math.abs(c.top - prev) > 3) n++; prev = c.top; }
+      return n;
+    };
+    const posAtLine = (b, line) => {
+      const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), r = document.createRange();
+      let idx = -1, prev = null;
+      for (let n; (n = w.nextNode());) for (let i = 0; i < n.length; i++) {
+        r.setStart(n, i); r.setEnd(n, i + 1);
+        const c = r.getClientRects()[0];
+        if (!c || !c.width) continue;
+        if (prev === null || Math.abs(c.top - prev) > 3) idx++;
+        prev = c.top;
+        if (idx === line) return { n, i };
+      }
+    };
+    const firstOnPage = (e, root) => {
+      for (; e && e !== root; e = e.parentElement)
+        for (let p = e.previousSibling; p; p = p.previousSibling) if (p.nodeType === 1 || p.textContent.trim()) return false;
+      return true;
+    };
+    class Brudd extends Paged.Handler {
+      afterParsed(parsed) { this.src = parsed; }
+      // Paged.js gjentar ikke <thead> slik nettleserens utskrift gjør. Den legges inn før siden fylles, så høyden regnes med
+      renderNode(clone) {
+        const t = clone && clone.nodeType === 1 && clone.closest('table[data-split-from]');
+        if (!t || t.querySelector(':scope > thead')) return;
+        const src = this.src && this.src.querySelector('[data-ref="' + t.dataset.ref + '"]'), h = src && src.querySelector(':scope > thead');
+        if (!h) return;
+        const c = h.cloneNode(true);
+        c.dataset.rep = '1';
+        [c, ...c.querySelectorAll('*')].forEach(e => { e.removeAttribute('data-ref'); e.removeAttribute('data-i'); });
+        t.insertBefore(c, t.firstChild);
+      }
+      onOverflow(overflow, rendered) {
+        if (!overflow || (WO < 2 && !KEEP)) return;
+        const c = overflow.startContainer, o = overflow.startOffset;
+        let b, cut;
+        if (c.nodeType === 3) {
+          b = c.parentElement;
+          while (b && b !== rendered && getComputedStyle(b).display.startsWith('inline')) b = b.parentElement;
+          if (!b || b === rendered || !rendered.contains(b) || b.closest('[style*="column-count"]')) return;
+          const r = document.createRange();
+          r.selectNodeContents(b); const total = countLines(r);
+          r.setEnd(c, o); const L = countLines(r);
+          if (L > 0) {
+            if (WO < 2) return;
+            // er resten av avsnittet ikke lagt ut ennå, er antall linjer etter bruddet ukjent
+            const src = this.src && this.src.querySelector('[data-ref="' + b.dataset.ref + '"]');
+            const whole = !src || src.textContent.trimEnd().endsWith(b.textContent.trimEnd().slice(-30));
+            const after = whole ? total - L : 99;
+            let keep = after < WO ? L - (WO - after) : L;
+            if (keep < WO) keep = 0;
+            if (keep === L) return;
+            if (keep > 0) { cut = posAtLine(b, keep); if (!cut) return; }
+          } else if (!KEEP) return;
+        } else {
+          b = c.childNodes[o];
+          if (!KEEP || !b || b.nodeType !== 1 || getComputedStyle(b).display.startsWith('inline')) return;
+        }
+        const r = overflow.cloneRange();
+        if (cut) { r.setStart(cut.n, cut.i); return r; }
+        const moved = c.nodeType === 3 && o > 0;
+        let s = b;
+        if (KEEP) while (s.previousElementSibling && /^H[1-6]$/.test(s.previousElementSibling.tagName)) s = s.previousElementSibling;
+        if ((s === b && !moved) || firstOnPage(s, rendered)) return;
+        r.setStartBefore(s); return r;
+      }
+    }
+    Paged.registerHandlers(Brudd);
+    (async()=>{
+      try {
+        // fontene lastes først når de er i bruk, så tving dem før fonts.ready
+        await Promise.allSettled(${JSON.stringify(fontFaces())}.map(x => document.fonts.load(x)));
+        await document.fonts.ready;
+        await Promise.allSettled([...document.images].map(i => i.decode()));
+        const flow = await (new window.Paged.Previewer()).preview();
+        fit();
+        // Første element på hver side, og hvor langt inn i det bruddet kom
+        const brk = [];
+        document.querySelectorAll('.pagedjs_page').forEach((pg, n) => {
+          let e = pg.querySelector('main'), hit = null;
+          while (n && e) {
+            const c = [...e.childNodes].find(x => (x.nodeType === 1 && !x.dataset.rep) || (x.nodeType === 3 && x.textContent.trim()));
+            if (!c || c.nodeType !== 1 || !c.hasAttribute('data-i')) break;
+            hit = e = c;
+          }
+          if (!hit) return;
+          let off = 0;
+          for (const f of document.querySelectorAll('.pagedjs_page [data-i="' + hit.dataset.i + '"]')) {
+            if (f === hit) break;
+            off += f.textContent.length;
+          }
+          brk.push({ i: +hit.dataset.i, off, page: n + 1 });
+        });
+        parent.postMessage({t:'OK',id:${id},tot:flow.total,brk},'*');
+      } catch (e) {
+        parent.postMessage({t:'ERR',id:${id},msg:String(e)},'*');
+      }
+    })();
+  <\/script></body></html>`;
+}
+
+function run() {
+  // måler tabellene på nytt, så forhåndsvisningen får de samme kolonnebreddene som editoren
+  paginate();
+  rid++; $('st').textContent = 'Beregner...';
+  buf.srcdoc = buildHtml(rid);
+}
+const sched = () => { clearTimeout(tm); tm = setTimeout(run, 450); };
+
+// Skroller den ene visningen like langt (i andel) som den andre
+let lead = 0;
+function follow(fromEditor) {
+  const w = act.contentWindow, d = w?.document.documentElement;
+  if (!two() || !d || performance.now() - lead < 80 && follow.who !== fromEditor) return;
+  lead = performance.now(); follow.who = fromEditor;
+  const a = edwrap.scrollHeight - edwrap.clientHeight, b = d.scrollHeight - w.innerHeight;
+  if (a <= 0 || b <= 0) return;
+  if (fromEditor) w.scrollTo(0, edwrap.scrollTop / a * b); else edwrap.scrollTop = w.scrollY / b * a;
+}
+edwrap.addEventListener('scroll', () => follow(true), { passive: true });
+
+window.addEventListener('message', e => {
+  if (e.data?.id !== rid) return;
+  if (e.data.t === 'ERR') { $('st').textContent = 'Feil: ' + e.data.msg; return; }
+  if (e.data.t !== 'OK') return;
+  const y = act.contentWindow?.scrollY || 0;
+  buf.contentWindow?.scrollTo(0, y);
+  buf.contentWindow?.addEventListener('scroll', () => follow(false), { passive: true });
+  buf.classList.remove('hide'); act.classList.add('hide');
+  buf.removeAttribute('aria-hidden'); act.setAttribute('aria-hidden', 'true');
+  [act, buf] = [buf, act];
+  breaks = e.data.brk || []; paginate();
+  $('st').textContent = 'Klar';
+  $('pg').textContent = e.data.tot + (e.data.tot === 1 ? ' side' : ' sider');
+});
+
+const INSERT = {
+  img: () => IMG,
+  pb: () => '<hr class="pb"><p><br></p>',
+  lorem: () => para(1)
+};
+
+// Legger markerte avsnitt i to spalter, eller tar dem ut igjen hvis markøren står i en spalteblokk
+function toggleCols() {
+  const sel = getSelection(); if (!sel.rangeCount) return;
+  const r = sel.getRangeAt(0), pos = [r.startContainer, r.startOffset, r.endContainer, r.endOffset];
+  unsplit(ed);
+  if (!ed.contains(pos[0]) || !ed.contains(pos[2])) return;
+  const inside = (pos[0].nodeType === 1 ? pos[0] : pos[0].parentElement).closest('#ed [style*="column-count"]');
+  if (inside) inside.replaceWith(...inside.childNodes);
+  else {
+    // nærmeste blokk rett under #ed; blanke tekstnoder mellom blokkene hoppes over
+    const top = (n, o, fwd) => {
+      if (n === ed) n = ed.childNodes[Math.min(o, ed.childNodes.length - 1)];
+      while (n && n.parentNode !== ed && !n.parentNode.matches('section.del')) n = n.parentNode;
+      while (n && n.nodeType === 3 && !n.textContent.trim()) n = fwd ? n.nextSibling : n.previousSibling;
+      return n;
+    };
+    const a = top(pos[0], pos[1], true), b = top(pos[2], pos[3], false);
+    if (!a || !b || !(a === b || a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+    const w = document.createElement('div');
+    w.style.cssText = 'column-count:2;column-gap:8mm;text-align:justify';
+    a.before(w);
+    for (let n = a, next; n; n = next) { next = n === b ? null : n.nextSibling; w.append(n); }
+  }
+  // flytting av noder nullstiller markeringen, så den settes tilbake
+  try { sel.setBaseAndExtent(pos[0], pos[1], pos[2], pos[3]); } catch {}
+}
+
+document.querySelector('.tools').addEventListener('mousedown', e => {
+  // behold markeringen i editoren når en knapp trykkes
+  if (e.target.closest('button')) e.preventDefault();
+});
+document.querySelector('.tools').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.id === 'srcBtn' || b.id === 'twoBtn' || !src.hidden) return;
+  const at = getSelection().anchorNode;
+  if (marks.contains(at)) {
+    // i topp- og bunntekst gir bare tegnformatering mening
+    if (b.dataset.cmd) { document.execCommand(b.dataset.cmd); at.parentElement.closest('[data-k]').firstChild.dispatchEvent(new Event('input', { bubbles: true })); }
+    return;
+  }
+  if (!ed.contains(at)) {
+    ed.focus();
+    getSelection().selectAllChildren(ed); getSelection().collapseToEnd();
+  }
+  if (b.dataset.cmd) document.execCommand(b.dataset.cmd);
+  else if (b.dataset.block) document.execCommand('formatBlock', false, b.dataset.block);
+  else if (b.dataset.ins === 'cols') toggleCols();
+  else if (b.dataset.ins) document.execCommand('insertHTML', false, INSERT[b.dataset.ins]());
+  paginate(); sched();
+});
+
+// Editoren legges ut på nytt når fontene er inne, ellers måles linjene med reservefonten
+async function openDoc() {
+  setDoc(); breaks = []; edwrap.scrollTop = 0; styleEditor();
+  $('st').textContent = 'Laster fonter...';
+  await loadFonts();
+  styleEditor(); run();
+}
+$('doc').addEventListener('change', openDoc);
+
+$('twoBtn').addEventListener('click', e => {
+  e.currentTarget.setAttribute('aria-pressed', e.currentTarget.getAttribute('aria-pressed') !== 'true');
+  styleEditor(); run();
+});
+wide.addEventListener('change', () => { styleEditor(); run(); });
+
+$('srcBtn').addEventListener('click', () => {
+  const on = src.hidden;
+  if (on) src.value = cleanHtml(); else ed.innerHTML = src.value;
+  src.hidden = !on; sheet.hidden = on;
+  $('srcBtn').setAttribute('aria-pressed', on);
+  (on ? src : ed).focus();
+  if (!on) { breaks = []; fitEditor(); sched(); }
+});
+
+ed.addEventListener('input', () => { drawChrome(); sched(); });
+src.addEventListener('input', () => { ed.innerHTML = src.value; breaks = []; sched(); });
+document.querySelectorAll('.grid input, .chk input').forEach(el => el.addEventListener('input', () => { styleEditor(); sched(); }));
+
+styleEditor();
+loadFonts().then(() => { styleEditor(); run(); });
+</script>
+</body>
+</html>

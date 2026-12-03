@@ -4,7 +4,14 @@ Proof of concept: en editor i nettleseren som viser dokumentet som ferdige A4-si
 
 Prøv den: https://gitjanerik.github.io/pages-poc/
 
-Alt ligger i én fil, `index.html`, uten byggesteg. Paged.js 0.4.3 og webfontene lastes fra CDN.
+Forsiden lenker til to varianter:
+
+| Side | Tilnærming |
+|---|---|
+| `ark.html` – A4-ark i editoren | Editoren tegner ekte ark med marger, topp- og bunntekst, forside og «to opp». Det meste av denne README-en handler om denne. |
+| `linjer.html` – Bare sideskift | Editoren er én lang tekst med en stiplet linje der neste side begynner. Enkle marger, én topp- og bunntekst, ingen egen logikk for enker, tabellhoder eller spalter. |
+
+Begge bruker de samme eksemplene (`eksempler.js`) og har ingen byggesteg. Paged.js 0.4.3 og webfontene lastes fra CDN. Sidetallene i eksempelnavnene gjelder `ark.html`; `linjer.html` har andre marger og får andre sidetall.
 
 ## Konklusjon
 
@@ -224,6 +231,57 @@ Fortsatt ikke i Chromium: HTML-elementer som topptekst (`position: running()`), 
 
 Følgen for poc-en: Paged.js gjør sidedelingen selv og bruker ikke noe av dette. Chromium er blitt bedre til nettopp det Paged.js etterligner, så avstanden mellom forutsigelsen og PDF-en kan øke. Det styrker behovet for å sammenligne mot en ekte Syncfusion-PDF før det bygges videre.
 
+## Live sideskift i et produkt
+
+Vurderinger, ikke målt i poc-en.
+
+### Trengs en PDF per tastetrykk?
+
+Nei. Poc-en regner heller ikke per tastetrykk: den venter til brukeren har stoppet i 450 ms. Imellom flyter teksten fritt, og sideskiftene står der de sto sist. Uten Paged.js er det tre kilder til sideskift:
+
+| | Hvordan | Fart | Treffsikkerhet |
+|---|---|---|---|
+| Editoren måler selv | Måler høyden på hver blokk og deler der siden er full | Øyeblikkelig | God for tekst. Tabeller, spalter og enker krever egen kode. |
+| Server gir bare sideskift | Samme Chromium som Syncfusion svarer med en liste over skift, ikke en PDF | Anslag: noen tidels sekunder pluss nettverk | Trolig nærmest fasit |
+| Ekte PDF | Syncfusion lager PDF, skiftene leses ut | Trolig tregest | Fasit |
+
+En todeling er naturlig: editoren måler selv mens brukeren skriver, og fasit hentes fra server når brukeren stopper, lagrer eller åpner forhåndsvisning.
+
+Egen måling er mer realistisk enn den høres ut, fordi Syncfusion 34 og brukere på Chrome og Edge har samme motor. Linjebrudd og blokkhøyder blir da i utgangspunktet like. Brukere på Safari og Firefox kan få andre linjebrudd, og der blir fasiten fra server viktigere.
+
+### Må Syncfusion oppdateres i takt med Chromium?
+
+Ikke for sideskiftenes skyld.
+
+- Brukernes nettleser oppdateres omtrent hver fjerde uke uansett, så editor og PDF-motor vil aldri være på samme versjon.
+- Layout er stabilt. De store endringene i sidedeling kom rundt Chrome 108 og 131.
+- Henter editoren fasit fra server, gir et avvik et sideskift som flytter seg litt ved lagring, ikke en feil PDF.
+
+Det som bør styre oppdateringene er sikkerhet: en PDF-motor som åpner HTML fra brukere bør ikke ligge mange versjoner bak. Lås versjonen, oppgrader i normal takt, og kjør et fast sett dokumenter gjennom ny versjon for å sammenligne antall sider og hvor skiftene faller. Sidedeling mellom Chromium-versjoner er ikke sammenlignet her.
+
+### Gir live sideskift flere feil?
+
+Ja, det er en ny ting som kan feile, men feilen er av et annet slag enn i tilpasningene som alt finnes i Syncfusion-kjernen (for å etterligne CKEditor 4):
+
+| | Tilpasningene i dag | Live sideskift |
+|---|---|---|
+| Hva som går galt | Dokumentet blir feil | Editoren viser skiftet på feil sted |
+| Hvem merker det | Mottakeren av PDF-en | Brukeren, som ser at PDF-en avviker |
+| Kan rettes automatisk | Nei | Ja, hvis fasit hentes fra server |
+
+PDF-en lages fortsatt av Syncfusion alene. Live-visningen er et lag oppå og kan skrus av uten at dokumentene påvirkes.
+
+**Må avklares:** hvor tilpasningene sitter. Ligger de i editoren eller i HTML-en som lagres, ser live-visningen samme HTML som PDF-motoren, og de følger med av seg selv. Ligger de i selve PDF-konverteringen, må live-visningen etterligne hver av dem, og det er der nye feil kommer.
+
+Slik holdes risikoen nede:
+
+- **Gjenbruk testene.** Kjør de samme dokumentene gjennom live-visningen og sammenlign sidetall og skift med PDF-en.
+- **La serveren være fasit.** Jo mer editoren regner selv, jo mer må testes.
+- **Begrens hva editoren tillater.** Se [Anbefalte begrensninger i en editor](#anbefalte-begrensninger-i-en-editor).
+- **Vis det som veiledende.** En stiplet linje lover mindre enn ferdige A4-ark og tåler små avvik. Det er forskjellen på `linjer.html` og `ark.html`: mye av nytten med langt mindre å vedlikeholde.
+
+**Lisensnøkkel:** en test mot Syncfusion krever lisens. Nøkkelen skal ikke legges i dette repoet.
+
 ## Sikkerhet: bare `<body>`-innhold, ingen skript
 
 Dokumentmotoren tillater bare innhold i `<body>`, og skript skal forhindres – både i filarkivet og i webappen. `<style>` i innholdet støttes. Dette er forenlig med poc-en:
@@ -252,7 +310,7 @@ font-src <fontkilde>; img-src data: https:
 
 `style-src 'unsafe-inline'` er nødvendig fordi både dokumentet og Paged.js bruker `<style>` og `style`-attributter.
 
-Testen ble gjort ved siden av poc-en. **Sandkasse og CSP er ikke bygget inn i `index.html`.**
+Testen ble gjort ved siden av poc-en. **Sandkasse og CSP er ikke bygget inn i poc-en.**
 
 ### Dette må endres fra poc-en
 
