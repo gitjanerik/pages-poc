@@ -20,7 +20,11 @@ summary{font-size:12px;cursor:pointer;padding:4px 0}
 :focus-visible{outline:2px solid #fff;outline-offset:1px}
 .edwrap{overflow:auto;background:var(--stage);padding:10px;min-height:0}
 /* Samme tekstbredde og typografi som siden i forhåndsvisningen, så linjene brytes likt */
-#ed{box-sizing:content-box;background:#fff;color:#000;margin:0 auto;padding:4mm 6mm;min-height:100%;outline-offset:2px;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+#sheet{position:relative;width:fit-content;margin:0 auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+#ed{box-sizing:content-box;color:#000;padding:4mm 6mm;min-height:60mm;outline-offset:2px}
+#marks{position:absolute;inset:0;pointer-events:none}
+.mark{position:absolute;left:0;right:0;border-top:1.5px dashed #0b62c4}
+.mark span{position:absolute;right:0;top:0;transform:translateY(-100%);background:#0b62c4;color:#fff;font:600 8pt system-ui,sans-serif;padding:0 1.5mm;border-radius:2px 2px 0 0}
 #src{display:block;width:100%;height:100%;min-height:100%;background:#111;color:#ddd;border:1px solid var(--edge);font-family:ui-monospace,monospace;font-size:13px;padding:8px;resize:none}
 [hidden]{display:none!important}
 .bar{background:var(--bar);padding:4px 10px;font-size:12px;display:flex;justify-content:space-between}
@@ -69,7 +73,10 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:none}
   </div>
 </div>
 <div class="edwrap" id="edwrap">
-  <div id="ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Dokumentinnhold" spellcheck="false"></div>
+  <div id="sheet">
+    <div id="ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Dokumentinnhold" spellcheck="false"></div>
+    <div id="marks" aria-hidden="true"></div>
+  </div>
   <textarea id="src" aria-label="HTML-kilde" spellcheck="false" hidden></textarea>
 </div>
 <div class="bar" role="status"><span id="st">Klar</span><span id="pg">Laster...</span></div>
@@ -79,7 +86,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:none}
 </div>
 <script>
 const $ = id => document.getElementById(id);
-const ed = $('ed'), src = $('src'), edwrap = $('edwrap');
+const ed = $('ed'), src = $('src'), edwrap = $('edwrap'), sheet = $('sheet'), marks = $('marks');
 const v = i => parseFloat($(i).value) || 0;
 
 const LOREM = [
@@ -116,15 +123,44 @@ function styleEditor() {
   fitEditor();
 }
 function fitEditor() {
-  ed.style.zoom = 1;
-  const z = Math.min(1, (edwrap.clientWidth - 20) / ed.offsetWidth);
-  ed.style.zoom = z;
+  sheet.style.zoom = 1;
+  sheet.style.zoom = Math.min(1, (edwrap.clientWidth - 20) / sheet.offsetWidth);
+  drawMarks();
+}
+
+// Sideskift fra siste forhåndsvisning: { i: elementnr. i dokumentrekkefølge, off: tegn inn i elementet, page }
+let breaks = [];
+function drawMarks() {
+  marks.textContent = '';
+  if (sheet.hidden) return;
+  const els = ed.querySelectorAll('*'), box = sheet.getBoundingClientRect();
+  for (const b of breaks) {
+    const el = els[b.i]; if (!el) continue;
+    let top = el.getBoundingClientRect().top;
+    if (b.off > 0) {
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let n, left = b.off;
+      while ((n = w.nextNode()) && left >= n.length) left -= n.length;
+      if (n) {
+        const r = document.createRange();
+        r.setStart(n, left); r.setEnd(n, Math.min(left + 1, n.length));
+        top = (r.getClientRects()[0] || r.getBoundingClientRect()).top;
+      }
+    }
+    // prosent, så posisjonen er uavhengig av hvordan nettleseren regner zoom
+    const m = document.createElement('div'); m.className = 'mark';
+    m.style.top = (top - box.top) / box.height * 100 + '%';
+    m.innerHTML = `<span>Side ${b.page}</span>`;
+    marks.append(m);
+  }
 }
 new ResizeObserver(fitEditor).observe(edwrap);
 
 let act = $('fA'), buf = $('fB'), rid = 0, tm;
 
 function buildHtml(id) {
+  const doc = ed.cloneNode(true);
+  doc.querySelectorAll('*').forEach((e, i) => e.setAttribute('data-i', i));
   const top = v('mt') + v('hh'), bot = v('mb') + v('fh');
   return `<!DOCTYPE html><html><head><meta charset="UTF-8">
   <style data-pagedjs-ignore>@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');</style>
@@ -154,7 +190,7 @@ function buildHtml(id) {
   </head><body>
   <div class="h">BEDRIFT AS &bull; Topptekst (${v('hh')}mm)</div>
   <div class="f"><span>Syncfusion-mal</span><span class="pnum"></span></div>
-  <main>${ed.innerHTML}</main>
+  <main>${doc.innerHTML}</main>
   <script>
     const fit = () => {
       const p = document.querySelector('.pagedjs_pages'); if (!p) return;
@@ -172,7 +208,24 @@ function buildHtml(id) {
         await Promise.allSettled([...document.images].map(i => i.decode()));
         const flow = await (new window.Paged.Previewer()).preview();
         fit();
-        parent.postMessage({t:'OK',id:${id},tot:flow.total},'*');
+        // Første element på hver side, og hvor langt inn i det bruddet kom
+        const brk = [];
+        document.querySelectorAll('.pagedjs_page').forEach((pg, n) => {
+          let e = pg.querySelector('main'), hit = null;
+          while (n && e) {
+            const c = [...e.childNodes].find(x => x.nodeType === 1 || (x.nodeType === 3 && x.textContent.trim()));
+            if (!c || c.nodeType !== 1 || !c.hasAttribute('data-i')) break;
+            hit = e = c;
+          }
+          if (!hit) return;
+          let off = 0;
+          for (const f of document.querySelectorAll('.pagedjs_page [data-i="' + hit.dataset.i + '"]')) {
+            if (f === hit) break;
+            off += f.textContent.length;
+          }
+          brk.push({ i: +hit.dataset.i, off, page: n + 1 });
+        });
+        parent.postMessage({t:'OK',id:${id},tot:flow.total,brk},'*');
       } catch (e) {
         parent.postMessage({t:'ERR',id:${id},msg:String(e)},'*');
       }
@@ -195,6 +248,7 @@ window.addEventListener('message', e => {
   buf.classList.remove('hide'); act.classList.add('hide');
   buf.removeAttribute('aria-hidden'); act.setAttribute('aria-hidden', 'true');
   [act, buf] = [buf, act];
+  breaks = e.data.brk || []; drawMarks();
   $('st').textContent = 'Klar';
   $('pg').textContent = e.data.tot + (e.data.tot === 1 ? ' side' : ' sider');
 });
@@ -225,13 +279,13 @@ document.querySelector('.tools').addEventListener('click', e => {
 $('srcBtn').addEventListener('click', () => {
   const on = src.hidden;
   if (on) src.value = ed.innerHTML; else ed.innerHTML = src.value;
-  src.hidden = !on; ed.hidden = on;
+  src.hidden = !on; sheet.hidden = on;
   $('srcBtn').setAttribute('aria-pressed', on);
   (on ? src : ed).focus();
   if (!on) { fitEditor(); sched(); }
 });
 
-ed.addEventListener('input', sched);
+ed.addEventListener('input', () => { drawMarks(); sched(); });
 src.addEventListener('input', () => { ed.innerHTML = src.value; sched(); });
 document.querySelectorAll('.grid input').forEach(el => el.addEventListener('input', () => { styleEditor(); sched(); }));
 
