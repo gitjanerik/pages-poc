@@ -29,7 +29,8 @@ summary{font-size:12px;cursor:pointer;padding:4px 0}
 /* Tomrom mellom to sider. Ligger i teksten, men fjernes før HTML-en sendes videre */
 .pgap{display:block;column-span:all;user-select:none}
 /* To opp: bruddet mellom venstre og høyre side i et oppslag er et tvunget spalteskift */
-.pgap.col{column-span:none;break-before:column;height:0!important}
+.pgap.col{column-span:none;break-before:column}
+.pgap.lead{column-span:none}
 #paper,#marks{position:absolute;inset:0;pointer-events:none}
 #paper>*{position:absolute;width:210mm;height:297mm;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}
 #marks>*{position:absolute;pointer-events:auto;cursor:text}
@@ -62,6 +63,8 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:none}
       <label>Bunn (mm)<input id="mb" type="number" inputmode="decimal" value="10"></label>
       <label>Bunntekst (mm)<input id="fh" type="number" inputmode="decimal" value="14"></label>
       <label>Luft over (mm)<input id="fg" type="number" inputmode="decimal" value="6"></label>
+      <label>Topptekst s. 1 (mm)<input id="hh1" type="number" inputmode="decimal" value="32"></label>
+      <label>Bunntekst s. 1 (mm)<input id="fh1" type="number" inputmode="decimal" value="10"></label>
       <label><span id="lml">Indre (mm)</span><input id="ml" type="number" inputmode="decimal" value="15"></label>
       <label><span id="lmr">Ytre (mm)</span><input id="mr" type="number" inputmode="decimal" value="25"></label>
       <label>Enker/horunger (linjer)<input id="wo" type="number" inputmode="numeric" min="0" max="5" value="2"></label>
@@ -147,7 +150,10 @@ const contentCss = s => `
 const MM = 96 / 25.4, GAP = 14;
 // Venstre og høyre marg for side n. Speilvendt: oddetallssider er høyresider, med indre marg til venstre
 const side = n => on('mirror') && n % 2 === 0 ? { l: v('mr'), r: v('ml') } : { l: v('ml'), r: v('mr') };
-const topH = () => v('mt') + v('hh') + v('hg'), botH = () => v('fg') + v('fh') + v('mb');
+// Side 1 kan ha egne høyder på topp- og bunntekst; uten sidetall gjelder resten av dokumentet
+const own1 = n => on('first1') && n === 1;
+const hhOf = n => v(own1(n) ? 'hh1' : 'hh'), fhOf = n => v(own1(n) ? 'fh1' : 'fh');
+const topH = (n = 2) => v('mt') + hhOf(n) + v('hg'), botH = (n = 2) => v('fg') + fhOf(n) + v('mb');
 // Speilvendt: tekstspalten står stille i editoren og arkene forskyves, så det må være plass til begge
 const shift = () => on('mirror') ? Math.abs(v('ml') - v('mr')) : 0;
 const colX = () => on('mirror') ? Math.max(v('ml'), v('mr')) : v('ml');
@@ -182,6 +188,8 @@ function chromeCss(inner) {
   /* venstresider: sidetall og referanse ytterst */
   ${even} .hd, ${even} .ft { flex-direction:row-reverse; text-align:right; }
   ${even} .hd .r, ${even} .ft .r { margin:0 auto 0 0; text-align:left; }` : '') + (inner && on('bleed') ? out('.pagedjs_page', side(1)) + (on('mirror') ? out('.pagedjs_left_page', side(2)) : '') + `
+  .pagedjs_first_page .hd { height:${v('mt') + hhOf(1)}mm; }
+  .pagedjs_first_page .ft { height:${fhOf(1) + v('mb')}mm; }
   .pagedjs_margin, .pagedjs_margin-content, .pagedjs_margin-top, .pagedjs_margin-bottom { overflow:visible !important; }` : '');
 }
 
@@ -211,7 +219,7 @@ let breaks = [];
 // Forholdet mellom skjermpiksler og CSS-piksler inne i arket, uavhengig av hvordan nettleseren regner zoom
 const scale = () => sheet.getBoundingClientRect().width / sheetW();
 
-// Legger et tomrom i teksten ved hvert sideskift, høyt nok til rest av siden + bunn + topp på neste
+// Legger et tomrom i teksten ved hvert sideskift, så hver side blir et helt A4-ark
 function paginate() {
   if (sheet.hidden) return;
   const keep = edwrap.scrollTop, sel = getSelection();
@@ -221,14 +229,23 @@ function paginate() {
   unsplit(ed);
   ed.style.paddingBottom = 0;
   const els = ed.querySelectorAll('*'), targets = breaks.map(b => els[b.i]);
-  const k = scale();
-  const H = (297 - topH() - botH()) * MM;
-  const between = (botH() + topH()) * MM + GAP;
-  let start = ed.getBoundingClientRect().top / k + topH() * MM;
-  const T = two();
+  const k = scale(), T = two(), A4 = 297 * MM, tot = breaks.length + 1;
+  const y = e => (e.getBoundingClientRect().top - sheet.getBoundingClientRect().top) / k;
+  const gap = role => {
+    const g = document.createElement('span');
+    g.className = 'pgap' + (role === 'row' ? '' : role === 'lead' ? ' lead' : ' col');
+    g.dataset.role = role; g.contentEditable = 'false';
+    return g;
+  };
+  // to opp: teksten i et oppslag starter på høyden til siden med lavest topp, og den andre siden skyves ned
+  const base = n => T && n % 2 && n < tot ? Math.min(topH(n), topH(n + 1)) : topH(n);
+  ed.style.paddingTop = base(1) + 'mm';
+  if (topH(1) > base(1)) { const g = gap('lead'); g.style.height = topH(1) - base(1) + 'mm'; ed.prepend(g); }
+  let top = 0;
   breaks.forEach((b, j) => {
     const el = targets[j]; if (!el || !el.isConnected) return;
-    const g = document.createElement('span'); g.className = 'pgap'; g.contentEditable = 'false';
+    // to opp: annethvert brudd går til høyre side i samme oppslag, resten starter et nytt ark under
+    const side2 = T && j % 2 === 0, g = gap(side2 ? 'col' : 'row');
     let n = null;
     if (b.off > 0) {
       const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -239,19 +256,15 @@ function paginate() {
     (n || el).before(g);
     // to opp: et brudd inne i en spalteblokk ville bare brutt den indre spalten, så blokka deles i to rundt bruddet
     if (T) for (let c; (c = g.parentElement.closest('[style*="column-count"]')) && ed.contains(c);) hoist(g, c);
-    // to opp: annethvert brudd går til høyre side i samme oppslag, resten starter et nytt oppslag under
-    if (T && j % 2 === 0) { g.classList.add('col'); return; }
-    const y = g.getBoundingClientRect().top / k, rest = Math.max(0, H - (y - start));
-    g.dataset.rest = rest; g.style.height = rest + between + 'px';
-    start = y + rest + between;
+    if (side2) { g.style.height = topH(j + 2) - base(j + 1) + 'mm'; return; }
+    // høyt nok til at neste ark starter rett under dette, også når siden ikke er full
+    const lead = base(j + 2) * MM, h = Math.max(top + A4 + GAP + lead - y(g), GAP + lead);
+    g.style.height = h + 'px'; g.dataset.pad = h - lead;
+    top = y(g) + h - lead;
   });
-  if (T) {
-    // uten dette ville en enslig siste side blitt balansert ut over begge spaltene
-    const g = document.createElement('span'); g.className = 'pgap col end'; g.contentEditable = 'false';
-    if (breaks.length % 2 === 0) ed.append(g);
-  }
-  const rest = Math.max(0, H - (ed.getBoundingClientRect().bottom / k - start));
-  ed.style.paddingBottom = rest + botH() * MM + 'px';
+  // uten dette ville en enslig siste side blitt balansert ut over begge spaltene
+  if (T && breaks.length % 2 === 0) ed.append(gap('end'));
+  ed.style.paddingBottom = Math.max(0, top + A4 - (ed.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top) / k) + 'px';
   edwrap.scrollTop = keep;
   if (caret && sel.rangeCount && ed.contains(sel.anchorNode) ? pos(sel.anchorNode, sel.anchorOffset) !== caret[0] : caret) {
     const at = n => {
@@ -293,11 +306,11 @@ function drawChrome() {
   if (sheet.hidden) return;
   const box = sheet.getBoundingClientRect(), k = scale();
   const rows = [0], T = two(), pitch = (210 + shift()) * MM + GAP;
-  ed.querySelectorAll('.pgap:not(.col)').forEach(g => rows.push((g.getBoundingClientRect().top - box.top) / k + +g.dataset.rest + botH() * MM + GAP));
-  const tot = ed.querySelectorAll('.pgap:not(.end)').length + 1, full = on('bleed'), seen = new Set();
-  const mt = v('mt'), mb = v('mb'), hh = v('hh'), fh = v('fh');
+  ed.querySelectorAll('.pgap[data-role=row]').forEach(g => rows.push((g.getBoundingClientRect().top - box.top) / k + +g.dataset.pad));
+  const tot = ed.querySelectorAll('.pgap[data-role=row], .pgap[data-role=col]').length + 1, full = on('bleed'), seen = new Set();
+  const mt = v('mt'), mb = v('mb');
   for (let j = 0; j < tot; j++) {
-    const n = j + 1, s = side(n), top = rows[T ? j >> 1 : j] ?? rows[rows.length - 1];
+    const n = j + 1, s = side(n), top = rows[T ? j >> 1 : j] ?? rows[rows.length - 1], hh = hhOf(n), fh = fhOf(n);
     const x = (colX() - s.l) * MM + (T && j % 2 ? pitch : 0);
     const pg = document.createElement('div');
     pg.style.top = top + 'px'; pg.style.left = x + 'px';
@@ -357,7 +370,8 @@ function buildHtml(id) {
       @bottom-center { content: element(f); height: ${v('fh')}mm; width:100%; }
     }
     ${on('mirror') ? `@page :left { margin: ${topH()}mm ${v('ml')}mm ${botH()}mm ${v('mr')}mm; }` : ''}
-    ${on('first1') ? `@page :first { @top-center { content: element(h1); } @bottom-center { content: element(f1); } }` : ''}
+    ${on('first1') ? `@page :first { margin: ${topH(1)}mm ${v('mr')}mm ${botH(1)}mm ${v('ml')}mm;
+      @top-center { content: element(h1); height: ${hhOf(1)}mm; } @bottom-center { content: element(f1); height: ${fhOf(1)}mm; } }` : ''}
     html { overflow-x:hidden; }
     body { font-family:'Inter',sans-serif; margin:0; overflow:hidden; background:#525659; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
     ${contentCss('main')}
@@ -367,7 +381,7 @@ function buildHtml(id) {
     ${chromeCss(true)}
     .h { position:running(h); } .h1 { position:running(h1); }
     .f { position:running(f); } .f1 { position:running(f1); }
-    .h, .h1 { height:${v('hh')}mm; } .f, .f1 { height:${v('fh')}mm; }
+    .h { height:${v('hh')}mm; } .f { height:${v('fh')}mm; } .h1 { height:${hhOf(1)}mm; } .f1 { height:${fhOf(1)}mm; }
     .pagedjs_margin-top, .pagedjs_margin-bottom { grid-template-columns:0 1fr 0 !important; }
     .pagedjs_margin-content, .h, .h1, .f, .f1 { width:100%; }
     /* Topptekst under toppmargen og bunntekst under luften, som i editoren */
