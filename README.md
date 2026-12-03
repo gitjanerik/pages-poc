@@ -14,7 +14,7 @@ Det som **ikke** er bevist, er selve målet: at Syncfusion bryter sidene på sam
 
 ## Vurdering
 
-**Det som holder.** Vanlig dokumentinnhold – tekst, overskrifter, lister, spalter, bilder og datatabeller – flyter likt i editor og forhåndsvisning i alle sju eksempeldokumentene, på mobil, i enkeltvisning og i «to opp». Det samme gjelder forside med egne marger, venstre- og høyresider, og topp- og bunntekst som egne maler.
+**Det som holder.** Vanlig dokumentinnhold – tekst, overskrifter, lister, spalter, bilder og datatabeller – flyter likt i editor og forhåndsvisning i alle åtte eksempeldokumentene, på mobil, i enkeltvisning og i «to opp». Det samme gjelder forside med egne marger, venstre- og høyresider, og topp- og bunntekst som egne maler.
 
 **Det som er skjørt.** Likheten hviler på at editor og forhåndsvisning legger ut teksten helt likt. Tre ganger underveis viste det seg at de ikke gjorde det, av grunner som ikke var åpenbare: nettleserens egne bruddregler for redigerbar tekst, `zoom` kontra `transform`, og marger øverst i spalter. Hver ble funnet fordi høyden på arkene ble målt, ikke fordi det så feil ut. En produksjonsløsning trenger den typen automatiske målinger som regresjonstester.
 
@@ -38,7 +38,7 @@ Det som **ikke** er bevist, er selve målet: at Syncfusion bryter sidene på sam
 | Tabeller | Lange tabeller deles mellom rader, overskriftsraden gjentas, kolonnebreddene låses |
 | Bilder | Et bilde som ikke får plass, flyttes helt til neste side |
 | Webfonter | Hvert eksempel har 2–3 Google-fonter (serif og sans). Fontnavnene står i teksten |
-| Eksempler | Nedtrekksliste med sju dokumenter: ren tekst, spalter, lange tabeller, tabell som layout, lister og tellere, bilder |
+| Eksempler | Nedtrekksliste med åtte dokumenter: ren tekst, spalter, lange tabeller, tabell som layout, lister og tellere, bilder, og alle samlet i ett dokument på 28 sider |
 | Visning | Én side i bredden på mobil. «To opp» fra 1200 px, som bokoppslag når margene er speilvendte |
 
 ### Eksempeldokumentene
@@ -52,8 +52,9 @@ Det som **ikke** er bevist, er selve målet: at Syncfusion bryter sidene på sam
 | Tabell som layout | Roboto | Playfair Display | – |
 | Lister og tellere | PT Serif | Lato | – |
 | Bilder | Open Sans | Merriweather | EB Garamond (bildetekster) |
+| Alt samlet | Source Serif 4 | Montserrat | IBM Plex Sans |
 
-Topp- og bunntekst er alltid satt i Inter.
+Topp- og bunntekst er alltid satt i Inter. «Alt samlet» er de sju andre etter hverandre, hvert på ny side.
 
 ## Funn
 
@@ -138,6 +139,19 @@ Lærdommen er at alt som bare gjelder editoren, må lete etter slike forskjeller
 
 Toppmargen på første avsnitt i en spalteblokk skyver bare første spalte ned, så spaltene starter på ulik høyde. Poc-en nuller margen øverst og nederst i spalteblokker.
 
+### 12. Ytelse ved 28 sider
+
+«Alt samlet» (28 sider med tekst, spalter, to lange tabeller, layout-tabell, lister og bilder) ble målt i en automatisk kjøring:
+
+| | 1920 px, to opp | 390 px |
+| --- | --- | --- |
+| Ny forhåndsvisning (Paged.js) | ca. 0,9 s | ca. 0,7 s |
+| Ny sideinndeling i editoren | ca. 0,16 s | ca. 0,04 s |
+
+Tallene er fra en hodeløs Chromium på en servermaskin med reservefonter, så de sier mest om størrelsesorden. Hele dokumentet regnes på nytt for hver endring; det er rom for å regne bare fra den endrede siden og utover.
+
+Et sideskift som egen `<hr>` rett etter en tabell ga en blank side i Paged.js. `break-before: page` på neste seksjon gjorde ikke det.
+
 ## Der Paged.js og Blink trolig skiller lag
 
 Dette er steder der poc-en har vist hva Paged.js gjør, og der Blinks utskriftsmotor etter all sannsynlighet gjør noe annet. Ingen av dem er bekreftet mot en ekte PDF.
@@ -193,15 +207,15 @@ Testene ble kjørt i et miljø uten tilgang til CDN-ene. Paged.js ble servert fr
 ## Ikke testet
 
 - **Syncfusion.** Ingen sammenligning mot en ekte PDF er gjort. Se tabellen over for de mest sannsynlige avvikene. `ViewPortSize` og `MediaType` i Syncfusion påvirker i tillegg skalering og hvilke CSS-regler som gjelder.
-- **Store dokumenter.** Målet er opptil ca. 30 sider. Poc-en er kjørt med 2–7 sider; ytelsen ved 30 er ukjent. Hele dokumentet pagineres på nytt for hver endring.
+- **Store dokumenter på ekte maskiner.** 28 sider er målt i en automatisk kjøring (se funn 12), ikke på en vanlig PC eller mobil med ekte webfonter.
 - **Ekte nedlasting fra Google Fonts** for alle tretten fontene, og at hver av dem finnes med vektene som etterspørres (400 og 700, rett og kursiv).
 - **Lokale og base64-innkapslede fonter.**
 - **Andre nettlesere**, og nettleserzoom ulik 100 %.
 
 ## Mulige neste steg
 
-1. Lag de sju eksempeldokumentene i Syncfusion og sammenlign sideskiftene side for side. Dette avgjør om Paged.js kan være fasit.
-2. Kjør 30 sider og mål tiden per oppdatering.
+1. Lag eksempeldokumentene i Syncfusion og sammenlign sideskiftene side for side. Dette avgjør om Paged.js kan være fasit.
+2. Mål tiden per oppdatering for «Alt samlet» på vanlig PC og mobil.
 3. Vurder Blink som fasit: hent sideskiftene fra PDF-motoren i stedet for fra Paged.js.
 4. Bygg sidevisningen oppå en editor med dokumentmodell.
 5. Ulikt innhold på partalls- og oddetallssider, kapitteltittel i toppteksten, seksjoner med egne marger eller liggende sider.

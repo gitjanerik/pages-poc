@@ -169,6 +169,9 @@ ${para(5)}` },
 <div class="tell"><h1>Vedtekter</h1>` + Array.from({ length: 5 }, (_, k) => `<h2>Kapittel</h2>${para(3)}<ol>${Array.from({ length: 7 }, (_, i) => `<li>Punkt med litt tekst. ${LOREM[i % 4].slice(0, 110)}${i % 3 === 1 ? '<ol type="a"><li>Underpunkt med tekst som går over mer enn én linje for å teste brudd inne i underlister.</li><li>Underpunkt</li></ol>' : ''}</li>`).join('')}</ol>`).join('') + `</div>` },
   'Bilder (4 sider)': { fonts: { body: ['Open Sans', SANS], head: ['Merriweather', SERIF], alt: ['EB Garamond', SERIF] }, html: () => { const b = (h, f, t) => `${bilde(h, f, t)}<p class="f3" style="font-style:italic;margin-top:1mm">Bildetekst i EB Garamond kursiv: ${t.toLowerCase()}.</p>`; return `<h1>Befaringsrapport</h1>${para(3)}${b(300, 'cfe2f3', 'Bilde 1 (300 px)')}${para(3)}${b(420, 'd9ead3', 'Bilde 2 (420 px)')}${para(2)}<p>${bilde(260, 'fce5cd', 'Bilde 3 i et avsnitt')}</p>${para(4)}${b(520, 'ead1dc', 'Bilde 4 (520 px)')}${para(3)}${b(360, 'fff2cc', 'Bilde 5 (360 px)')}${para(2)}`; } }
 };
+// Alle eksemplene etter hverandre, hvert på ny side: et langt dokument med alt innholdet på én gang
+const DELER = Object.values(DOCS);
+DOCS['Alt samlet (28 sider)'] = { fonts: { body: ['Source Serif 4', SERIF], head: ['Montserrat', SANS], alt: ['IBM Plex Sans', SANS] }, html: () => DELER.map(d => `<section class="del">${d.html()}</section>`).join('') };
 $('doc').innerHTML = Object.keys(DOCS).map(k => `<option>${k}</option>`).join('');
 
 let F = {};
@@ -206,6 +209,7 @@ const contentCss = s => `
   ${s} img { max-width:100%; break-inside:avoid; }
   ${s} hr.pb { break-after:page; border:0; margin:0; height:0; }
   ${s} tr[data-nb] { break-inside:avoid; }
+  ${s} section.del + section.del { break-before:page; }
   /* marg øverst i en spalteblokk skyver bare første spalte ned, så spaltene starter ulikt */
   ${s} [style*="column-count"] > :first-child, ${s} [style*="column-span"] + *, ${s} [data-cont] { margin-top:0; }
   ${s} [style*="column-count"] > :last-child { margin-bottom:0; }` + (on('keepP') ? `
@@ -727,7 +731,7 @@ function toggleCols() {
     // nærmeste blokk rett under #ed; blanke tekstnoder mellom blokkene hoppes over
     const top = (n, o, fwd) => {
       if (n === ed) n = ed.childNodes[Math.min(o, ed.childNodes.length - 1)];
-      while (n && n.parentNode !== ed) n = n.parentNode;
+      while (n && n.parentNode !== ed && !n.parentNode.matches('section.del')) n = n.parentNode;
       while (n && n.nodeType === 3 && !n.textContent.trim()) n = fwd ? n.nextSibling : n.previousSibling;
       return n;
     };
