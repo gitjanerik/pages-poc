@@ -13,6 +13,16 @@ body{margin:0;font-family:system-ui,sans-serif;display:grid;grid-template-rows:a
 summary{font-size:12px;cursor:pointer;padding:4px 0}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:11px;padding-top:6px}
 .grid input{width:100%;background:#111;color:#fff;border:1px solid var(--edge);padding:4px;font-size:16px}
+.intro{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;line-height:1.4}
+.intro span{flex:1}
+.info{flex:none;width:36px;height:36px;border-radius:50%;background:#3a3d41;color:#fff;border:1px solid var(--edge);font-size:16px;font-weight:700}
+#om{max-width:min(92vw,440px);max-height:85dvh;background:#fff;color:#111;border:1px solid var(--edge);border-radius:10px;padding:16px;font-size:14px;line-height:1.5;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#om::backdrop{background:rgba(0,0,0,.45)}
+#om h2{margin:0 0 8px;font-size:16px}
+#om dl{margin:0}#om dt{font-weight:700;margin-top:10px}#om dd{margin:0}
+#om button{margin-top:14px;min-height:40px;padding:6px 16px;background:var(--accent);color:#fff;border:1px solid #111;border-radius:4px;font-size:14px}
+#om :focus-visible{outline:2px solid #111;outline-offset:2px}
+.bar b{font-weight:600}
 .pick{display:flex;align-items:center;gap:8px;font-size:12px}
 .pick select{flex:1;min-width:0;background:#111;color:#fff;border:1px solid var(--edge);padding:6px;font-size:16px}
 .chk{display:flex;align-items:center;gap:8px;font-size:12px;padding-top:8px}
@@ -58,6 +68,22 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:none}
 </head>
 <body>
 <div class="top">
+  <p class="intro"><span><b>Editor:</b> skriv rett på A4-arkene. <b>Kontroll:</b> samme HTML delt i sider av Paged.js. De to skal være like.</span>
+    <button type="button" class="info" popovertarget="om" aria-label="Hva viser denne siden?">?</button></p>
+  <div id="om" popover>
+    <h2>Hva viser denne poc-en?</h2>
+    <dl>
+      <dt>Editoren</dt>
+      <dd>Ett redigerbart felt, tegnet som A4-ark med marger, topp- og bunntekst. Du kan også skrive i topp- og bunnteksten.</dd>
+      <dt>Kontrollen</dt>
+      <dd>Den samme HTML-en, delt i sider av Paged.js. Den viser hva nettlesermotoren bak PDF-en (Blink) ventes å lage.</dd>
+      <dt>Paged.js</dt>
+      <dd>Et åpent JavaScript-bibliotek som deler vanlig HTML og CSS i sider i nettleseren. Det bestemmer sideskiftene, og editoren tegner arkene etter dem.</dd>
+      <dt>Målet</dt>
+      <dd>At editor og kontroll blir like, side for side. Da ser du PDF-en mens du skriver. Poc-en er ikke sammenlignet med en ekte Syncfusion-PDF ennå.</dd>
+    </dl>
+    <button type="button" popovertarget="om" popovertargetaction="hide">Lukk</button>
+  </div>
   <label class="pick">Eksempel <select id="doc"></select></label>
   <details>
     <summary>Marger, topptekst og bunntekst</summary>
@@ -117,7 +143,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:none}
   </div></div>
   <textarea id="src" aria-label="HTML-kilde" spellcheck="false" hidden></textarea>
 </div>
-<div class="bar" role="status"><span id="st">Klar</span><span id="pg">Laster...</span></div>
+<div class="bar"><b>Kontroll · Paged.js</b><span role="status"><span id="st">Klar</span> · <span id="pg">Laster...</span></span></div>
 <div class="stage" id="stage">
   <iframe id="fA" title="Forhåndsvisning"></iframe>
   <iframe id="fB" title="Forhåndsvisning (buffer)" class="hide" aria-hidden="true"></iframe>
@@ -145,7 +171,7 @@ const tabell = (rader, tittel) => `<table class="f3" style="width:100%;border-co
 // Hvert eksempel har egne webfonter: [navn, reserve]. «alt» brukes av elementer med klassen f3
 const SANS = 'sans-serif', SERIF = 'serif';
 const DOCS = {
-  'Avtale (standard, 2–3 sider)': { fonts: { body: ['Inter', SANS], head: ['Lora', SERIF] }, html: () => `<h1>Avtale og rapport 2026</h1>
+  'Avtale (standard, 3 sider)': { om: 'vanlig tekst, en blokk i to spalter og overskrifter som holdes sammen med avsnittet etter.', fonts: { body: ['Inter', SANS], head: ['Lora', SERIF] }, html: () => `<h1>Avtale og rapport 2026</h1>
 ${para(2)}
 <div style="column-count:2;column-gap:8mm;text-align:justify;">
 <h3 style="column-span:all">Seksjon i to spalter</h3>
@@ -155,23 +181,23 @@ ${para(4)}
 ${para(6)}
 <h2>Kapittel 3</h2>
 ${para(5)}` },
-  'Ren tekst (6–7 sider)': { fonts: { body: ['Source Serif 4', SERIF], head: ['Montserrat', SANS], alt: ['EB Garamond', SERIF] }, html: () => `<h1>Årsberetning</h1>` + Array.from({ length: 7 }, (_, k) => `<h2>Kapittel ${k + 1}</h2>${para(3)}<blockquote class="f3" style="font-size:13pt;font-style:italic">Sitat satt i EB Garamond kursiv. ${LOREM[k % 4].slice(0, 120)}</blockquote>${para(4 + k % 3)}`).join('') },
-  'Spalter (4 sider)': { fonts: { body: ['Merriweather', SERIF], head: ['Open Sans', SANS], alt: ['Playfair Display', SERIF] }, html: () => `<h1>Nyhetsbrev</h1><p class="f3" style="font-size:14pt">Ingress satt i Playfair Display. ${LOREM[0].slice(0, 130)}</p>` + Array.from({ length: 4 }, (_, k) => `<h2>Tema ${k + 1}</h2><div style="column-count:2;column-gap:8mm;text-align:justify;">${para(8)}</div>${para(1)}`).join('') },
-  'Lange tabeller (4–5 sider)': { fonts: { body: ['Lora', SERIF], head: ['Work Sans', SANS], alt: ['IBM Plex Sans', SANS] }, html: () => `<h1>Budsjett</h1>${para(1)}${tabell(70, 'Budsjettpost (IBM Plex Sans)')}${para(2)}<h2>Vedlegg</h2>${tabell(45, 'Tiltak (IBM Plex Sans)')}${para(1)}` },
-  'Tabell som layout (3 sider)': { fonts: { body: ['Roboto', SANS], head: ['Playfair Display', SERIF] }, html: () => `<table style="width:100%;border-collapse:collapse"><tbody>
+  'Ren tekst (6 sider)': { om: 'lang løpende tekst over mange sider. Det tester at linjene brytes likt i editor og kontroll, og at enker og horunger unngås.', fonts: { body: ['Source Serif 4', SERIF], head: ['Montserrat', SANS], alt: ['EB Garamond', SERIF] }, html: () => `<h1>Årsberetning</h1>` + Array.from({ length: 7 }, (_, k) => `<h2>Kapittel ${k + 1}</h2>${para(3)}<blockquote class="f3" style="font-size:13pt;font-style:italic">Sitat satt i EB Garamond kursiv. ${LOREM[k % 4].slice(0, 120)}</blockquote>${para(4 + k % 3)}`).join('') },
+  'Spalter (4 sider)': { om: 'spalteblokker som går over sideskift. Første spalte fylles før den neste, og blokken fortsetter på neste side.', fonts: { body: ['Merriweather', SERIF], head: ['Open Sans', SANS], alt: ['Playfair Display', SERIF] }, html: () => `<h1>Nyhetsbrev</h1><p class="f3" style="font-size:14pt">Ingress satt i Playfair Display. ${LOREM[0].slice(0, 130)}</p>` + Array.from({ length: 4 }, (_, k) => `<h2>Tema ${k + 1}</h2><div style="column-count:2;column-gap:8mm;text-align:justify;">${para(8)}</div>${para(1)}`).join('') },
+  'Lange tabeller (6 sider)': { om: 'tabeller som går over flere sider, med tabellhodet gjentatt på hver side og rader som ikke deles.', fonts: { body: ['Lora', SERIF], head: ['Work Sans', SANS], alt: ['IBM Plex Sans', SANS] }, html: () => `<h1>Budsjett</h1>${para(1)}${tabell(70, 'Budsjettpost (IBM Plex Sans)')}${para(2)}<h2>Vedlegg</h2>${tabell(45, 'Tiltak (IBM Plex Sans)')}${para(1)}` },
+  'Tabell som layout (4 sider)': { om: 'en tabell brukt til sideoppsett. Her er Paged.js minst pålitelig, så celler som går over et sideskift bør unngås.', fonts: { body: ['Roboto', SANS], head: ['Playfair Display', SERIF] }, html: () => `<table style="width:100%;border-collapse:collapse"><tbody>
 <tr><td style="vertical-align:top;width:60%"><h1 style="margin:0">Tilbud</h1><p>Tilbud nr. 2026-0142</p></td><td style="vertical-align:top;text-align:right"><p><strong>Kunde AS</strong><br>Storgata 1<br>0155 Oslo</p></td></tr>
 <tr><td colspan="2">${para(3)}</td></tr>
 <tr><td style="vertical-align:top;padding-right:4mm">${para(2)}</td><td style="vertical-align:top">${para(2)}</td></tr>
 <tr><td colspan="2"><h2>Vilkår</h2>${para(12)}</td></tr>
 <tr><td style="vertical-align:top"><p>Sted og dato</p><p>______________________</p></td><td style="vertical-align:top"><p>Underskrift</p><p>______________________</p></td></tr>
 </tbody></table>` },
-  'Lister og tellere (4 sider)': { fonts: { body: ['PT Serif', SERIF], head: ['Lato', SANS] }, html: () => `<style>body{counter-reset:kap} .tell h2{counter-increment:kap;counter-reset:pkt} .tell h2::before{content:counter(kap) ". "} .tell > p:not(.fonter){counter-increment:pkt} .tell > p:not(.fonter)::before{content:counter(kap) "." counter(pkt) " ";font-weight:700}</style>
+  'Lister og tellere (5 sider)': { om: 'nummererte lister, underlister og CSS-tellere som skal telle riktig videre etter et sideskift.', fonts: { body: ['PT Serif', SERIF], head: ['Lato', SANS] }, html: () => `<style>body{counter-reset:kap} .tell h2{counter-increment:kap;counter-reset:pkt} .tell h2::before{content:counter(kap) ". "} .tell > p:not(.fonter){counter-increment:pkt} .tell > p:not(.fonter)::before{content:counter(kap) "." counter(pkt) " ";font-weight:700}</style>
 <div class="tell"><h1>Vedtekter</h1>` + Array.from({ length: 5 }, (_, k) => `<h2>Kapittel</h2>${para(3)}<ol>${Array.from({ length: 7 }, (_, i) => `<li>Punkt med litt tekst. ${LOREM[i % 4].slice(0, 110)}${i % 3 === 1 ? '<ol type="a"><li>Underpunkt med tekst som går over mer enn én linje for å teste brudd inne i underlister.</li><li>Underpunkt</li></ol>' : ''}</li>`).join('')}</ol>`).join('') + `</div>` },
-  'Bilder (4 sider)': { fonts: { body: ['Open Sans', SANS], head: ['Merriweather', SERIF], alt: ['EB Garamond', SERIF] }, html: () => { const b = (h, f, t) => `${bilde(h, f, t)}<p class="f3" style="font-style:italic;margin-top:1mm">Bildetekst i EB Garamond kursiv: ${t.toLowerCase()}.</p>`; return `<h1>Befaringsrapport</h1>${para(3)}${b(300, 'cfe2f3', 'Bilde 1 (300 px)')}${para(3)}${b(420, 'd9ead3', 'Bilde 2 (420 px)')}${para(2)}<p>${bilde(260, 'fce5cd', 'Bilde 3 i et avsnitt')}</p>${para(4)}${b(520, 'ead1dc', 'Bilde 4 (520 px)')}${para(3)}${b(360, 'fff2cc', 'Bilde 5 (360 px)')}${para(2)}`; } }
+  'Bilder (5 sider)': { om: 'bilder som flyttes hele til neste side i stedet for å klippes nederst på siden.', fonts: { body: ['Open Sans', SANS], head: ['Merriweather', SERIF], alt: ['EB Garamond', SERIF] }, html: () => { const b = (h, f, t) => `${bilde(h, f, t)}<p class="f3" style="font-style:italic;margin-top:1mm">Bildetekst i EB Garamond kursiv: ${t.toLowerCase()}.</p>`; return `<h1>Befaringsrapport</h1>${para(3)}${b(300, 'cfe2f3', 'Bilde 1 (300 px)')}${para(3)}${b(420, 'd9ead3', 'Bilde 2 (420 px)')}${para(2)}<p>${bilde(260, 'fce5cd', 'Bilde 3 i et avsnitt')}</p>${para(4)}${b(520, 'ead1dc', 'Bilde 4 (520 px)')}${para(3)}${b(360, 'fff2cc', 'Bilde 5 (360 px)')}${para(2)}`; } }
 };
 // Alle eksemplene etter hverandre, hvert på ny side: et langt dokument med alt innholdet på én gang
 const DELER = Object.values(DOCS);
-DOCS['Alt samlet (28 sider)'] = { fonts: { body: ['Source Serif 4', SERIF], head: ['Montserrat', SANS], alt: ['IBM Plex Sans', SANS] }, html: () => DELER.map(d => `<section class="del">${d.html()}</section>`).join('') };
+DOCS['Alt samlet (28 sider)'] = { om: 'alle de sju eksemplene i ett dokument, for å se hvordan et langt dokument oppfører seg.', fonts: { body: ['Source Serif 4', SERIF], head: ['Montserrat', SANS], alt: ['IBM Plex Sans', SANS] }, html: () => DELER.map(d => `<section class="del">${d.html()}</section>`).join('') };
 $('doc').innerHTML = Object.keys(DOCS).map(k => `<option>${k}</option>`).join('');
 
 let F = {};
@@ -194,7 +220,9 @@ function setDoc() {
   const d = DOCS[$('doc').value];
   F = d.fonts;
   const navn = `<p class="fonter"><em>Fonter i dette eksempelet:</em> brødtekst i <strong>${F.body[0]}</strong>, overskrifter i <strong>${F.head[0]}</strong>${F.alt ? `, og <strong>${F.alt[0]}</strong> der det er merket` : ''}. Topp- og bunntekst er satt i Inter.</p>`;
-  ed.innerHTML = d.html().replace('</h1>', ` – ${F.head[0]}</h1>${navn}`);
+  const boks = 'background:#eef3f8;border-left:3px solid #0e639c;padding:2mm 3mm;font-size:9.5pt';
+  const om = `<p class="fonter" style="${boks}"><strong>Hva er Paged.js?</strong> Et åpent JavaScript-bibliotek som deler vanlig HTML og CSS i sider i nettleseren. Det leser CSS-reglene for trykk, som sidestørrelse, marger, sideskift, topp- og bunntekst og sidetall, og legger innholdet ut side for side. I denne poc-en lager det kontrollvisningen og forteller editoren hvor sidene brytes. <strong>Dette eksempelet viser</strong> ${d.om}</p>`;
+  ed.innerHTML = d.html().replace('</h1>', ` – ${F.head[0]}</h1>${om}${navn}`);
 }
 setDoc();
 
