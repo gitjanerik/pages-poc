@@ -21,10 +21,14 @@ summary{font-size:12px;cursor:pointer;padding:4px 0}
 .edwrap{overflow:auto;background:var(--stage);padding:10px;min-height:0}
 /* Samme tekstbredde og typografi som siden i forhåndsvisningen, så linjene brytes likt */
 #sheet{position:relative;width:fit-content;margin:0 auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}
-#ed{box-sizing:content-box;color:#000;padding:4mm 6mm;min-height:60mm;outline-offset:2px}
-#marks{position:absolute;inset:0;pointer-events:none}
-.mark{position:absolute;left:0;right:0;border-top:1.5px dashed #0b62c4}
-.mark span{position:absolute;right:0;top:0;transform:translateY(-100%);background:#0b62c4;color:#fff;font:600 8pt system-ui,sans-serif;padding:0 1.5mm;border-radius:2px 2px 0 0}
+/* flow-root: siste avsnitts marg regnes med i høyden, ellers blir siste side for lang */
+#ed{display:flow-root;box-sizing:border-box;width:210mm;color:#000;outline:none}
+#sheet:focus-within{outline:2px solid #fff;outline-offset:2px}
+/* Tomrom mellom to sider. Ligger i teksten, men fjernes før HTML-en sendes videre */
+.pgap{display:block;column-span:all;user-select:none}
+#marks{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#marks>*{position:absolute}
+#marks .gap{left:0;right:0;background:var(--stage);box-shadow:inset 0 6px 6px -6px rgba(0,0,0,.6),inset 0 -6px 6px -6px rgba(0,0,0,.6)}
 #src{display:block;width:100%;height:100%;min-height:100%;background:#111;color:#ddd;border:1px solid var(--edge);font-family:ui-monospace,monospace;font-size:13px;padding:8px;resize:none}
 [hidden]{display:none!important}
 .bar{background:var(--bar);padding:4px 10px;font-size:12px;display:flex;justify-content:space-between}
@@ -116,51 +120,101 @@ const contentCss = s => `
   ${s} img { max-width:100%; break-inside:avoid; }
   ${s} hr.pb { break-after:page; border:0; margin:0; height:0; }`;
 
+const MM = 96 / 25.4, GAP = 14;
+const hdr = () => `<div class="hd"><span class="logo">B</span><span><strong>BEDRIFT AS</strong><br>Avtale og rapport 2026</span><span class="r">Ref. 2026-0142<br>03.12.2026</span></div>`;
+const ftr = pnum => `<div class="ft"><span>Bedrift AS &bull; Storgata 1, 0155 Oslo<br>Org.nr. 999 999 999 MVA &bull; post@bedrift.example</span><span class="r">${pnum}</span></div>`;
+const chromeCss = `
+  .hd, .ft { box-sizing:border-box; height:100%; width:100%; display:flex; align-items:center; gap:3mm; padding:0 3mm; font:8pt/1.35 'Inter',sans-serif; text-align:left; overflow:hidden; }
+  .hd { background:#dcebfa; color:#0b3a6b; border-bottom:.6mm solid #0b62c4; }
+  .ft { background:#fdf0d5; color:#5a3d00; border-top:.6mm solid #d98e04; }
+  .hd .logo { flex:none; width:9mm; height:9mm; border-radius:50%; background:#0b62c4; color:#fff; font-weight:700; font-size:12pt; display:grid; place-items:center; }
+  .hd .r, .ft .r { margin-left:auto; text-align:right; }`;
+
 function styleEditor() {
-  $('contentCss').textContent = contentCss('#ed') +
-    `#ed { width:calc(210mm - ${v('ml') + v('mr')}mm); }
+  $('contentCss').textContent = contentCss('#ed') + chromeCss +
+    `#ed { padding:${v('mt') + v('hh')}mm ${v('mr')}mm 0 ${v('ml')}mm; }
      #ed hr.pb { border-top:1px dashed #c00; margin:2mm 0; }`;
   fitEditor();
 }
 function fitEditor() {
   sheet.style.zoom = 1;
   sheet.style.zoom = Math.min(1, (edwrap.clientWidth - 20) / sheet.offsetWidth);
-  drawMarks();
+  paginate();
 }
 
 // Sideskift fra siste forhåndsvisning: { i: elementnr. i dokumentrekkefølge, off: tegn inn i elementet, page }
 let breaks = [];
-function drawMarks() {
-  marks.textContent = '';
+// Forholdet mellom skjermpiksler og CSS-piksler inne i arket, uavhengig av hvordan nettleseren regner zoom
+const scale = () => sheet.getBoundingClientRect().width / (210 * MM);
+
+// Legger et tomrom i teksten ved hvert sideskift, høyt nok til rest av siden + bunn + topp på neste
+function paginate() {
   if (sheet.hidden) return;
-  const els = ed.querySelectorAll('*'), box = sheet.getBoundingClientRect();
-  for (const b of breaks) {
-    const el = els[b.i]; if (!el) continue;
-    let top = el.getBoundingClientRect().top;
+  const keep = edwrap.scrollTop;
+  ed.querySelectorAll('.pgap').forEach(g => g.remove());
+  ed.style.paddingBottom = 0;
+  const els = ed.querySelectorAll('*'), targets = breaks.map(b => els[b.i]);
+  const k = scale();
+  const H = (297 - v('mt') - v('hh') - v('mb') - v('fh')) * MM;
+  const between = (v('fh') + v('mb') + v('mt') + v('hh')) * MM + GAP;
+  let start = ed.getBoundingClientRect().top / k + (v('mt') + v('hh')) * MM;
+  breaks.forEach((b, j) => {
+    const el = targets[j]; if (!el || !el.isConnected) return;
+    const g = document.createElement('span'); g.className = 'pgap'; g.contentEditable = 'false';
+    let n = null;
     if (b.off > 0) {
       const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      let n, left = b.off;
+      let left = b.off;
       while ((n = w.nextNode()) && left >= n.length) left -= n.length;
-      if (n) {
-        const r = document.createRange();
-        r.setStart(n, left); r.setEnd(n, Math.min(left + 1, n.length));
-        top = (r.getClientRects()[0] || r.getBoundingClientRect()).top;
-      }
+      if (n && left > 0) n = n.splitText(left);
     }
-    // prosent, så posisjonen er uavhengig av hvordan nettleseren regner zoom
-    const m = document.createElement('div'); m.className = 'mark';
-    m.style.top = (top - box.top) / box.height * 100 + '%';
-    m.innerHTML = `<span>Side ${b.page}</span>`;
-    marks.append(m);
-  }
+    (n || el).before(g);
+    const y = g.getBoundingClientRect().top / k, rest = Math.max(0, H - (y - start));
+    g.dataset.rest = rest; g.style.height = rest + between + 'px';
+    start = y + rest + between;
+  });
+  const rest = Math.max(0, H - (ed.getBoundingClientRect().bottom / k - start));
+  ed.style.paddingBottom = rest + (v('fh') + v('mb')) * MM + 'px';
+  edwrap.scrollTop = keep;
+  drawChrome();
 }
+
+// Topptekst, bunntekst og mellomrom tegnes i et lag oppå arket, så de aldri havner i dokumentet
+function drawChrome() {
+  marks.textContent = '';
+  if (sheet.hidden) return;
+  const box = sheet.getBoundingClientRect(), k = scale();
+  const gaps = [...ed.querySelectorAll('.pgap')], tot = gaps.length + 1;
+  const add = (top, h, html, cls) => {
+    const d = document.createElement('div');
+    if (cls) d.className = cls; else { d.style.left = v('ml') + 'mm'; d.style.right = v('mr') + 'mm'; }
+    d.style.top = top + 'px'; d.style.height = h + 'px'; d.innerHTML = html;
+    marks.append(d);
+  };
+  const hh = v('hh') * MM, fh = v('fh') * MM, mt = v('mt') * MM, mb = v('mb') * MM;
+  add(mt, hh, hdr());
+  gaps.forEach((g, j) => {
+    const t = (g.getBoundingClientRect().top - box.top) / k + +g.dataset.rest;
+    add(t, fh, ftr(`Side ${j + 1} av ${tot}`));
+    add(t + fh + mb, GAP, '', 'gap');
+    add(t + fh + mb + GAP + mt, hh, hdr());
+  });
+  add(box.height / k - mb - fh, fh, ftr(`Side ${tot} av ${tot}`));
+}
+
+// Dokumentet uten sidemellomrom; med merk=true nummereres elementene for forhåndsvisningen
+function cleanHtml(merk) {
+  const doc = ed.cloneNode(true);
+  doc.querySelectorAll('.pgap').forEach(g => g.remove());
+  if (merk) doc.querySelectorAll('*').forEach((e, i) => e.setAttribute('data-i', i));
+  return doc.innerHTML;
+}
+
 new ResizeObserver(fitEditor).observe(edwrap);
 
 let act = $('fA'), buf = $('fB'), rid = 0, tm;
 
 function buildHtml(id) {
-  const doc = ed.cloneNode(true);
-  doc.querySelectorAll('*').forEach((e, i) => e.setAttribute('data-i', i));
   const top = v('mt') + v('hh'), bot = v('mb') + v('fh');
   return `<!DOCTYPE html><html><head><meta charset="UTF-8">
   <style data-pagedjs-ignore>@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');</style>
@@ -174,8 +228,9 @@ function buildHtml(id) {
     ${contentCss('main')}
     .pagedjs_pages { display:flex; flex-direction:column; align-items:center; gap:14px; padding:14px 0; transform-origin:top center; }
     .pagedjs_page { background:#fff; box-shadow:0 2px 10px rgba(0,0,0,.4); flex-shrink:0; }
-    .h { position:running(h); height:${v('hh')}mm; border-bottom:1px solid #ccc; display:flex; align-items:flex-end; font-size:8pt; color:#666; }
-    .f { position:running(f); height:${v('fh')}mm; border-top:1px solid #ccc; display:flex; justify-content:space-between; font-size:8pt; color:#666; }
+    ${chromeCss}
+    .h { position:running(h); height:${v('hh')}mm; }
+    .f { position:running(f); height:${v('fh')}mm; }
     .pnum::after { content: "Side " counter(page) " av " counter(pages); }
     .pagedjs_margin-top, .pagedjs_margin-bottom { grid-template-columns:0 1fr 0 !important; }
     .pagedjs_margin-content, .h, .f { width:100%; }
@@ -183,14 +238,14 @@ function buildHtml(id) {
     .pagedjs_margin-top-center { align-self:end; }
     .pagedjs_margin-bottom-center { align-self:start; }
     /* Paged.js skjuler originalene og setter display på kopiene i margboksen */
-    .pagedjs_margin .h, .pagedjs_margin .f { display:flex !important; text-align:left; }
+    .pagedjs_margin .h, .pagedjs_margin .f { display:block !important; }
   </style>
   <script>window.PagedConfig={auto:false};<\/script>
   <script src="https://unpkg.com/pagedjs@0.4.3/dist/paged.polyfill.js"><\/script>
   </head><body>
-  <div class="h">BEDRIFT AS &bull; Topptekst (${v('hh')}mm)</div>
-  <div class="f"><span>Syncfusion-mal</span><span class="pnum"></span></div>
-  <main>${doc.innerHTML}</main>
+  <div class="h">${hdr()}</div>
+  <div class="f">${ftr('<span class="pnum"></span>')}</div>
+  <main>${cleanHtml(true)}</main>
   <script>
     const fit = () => {
       const p = document.querySelector('.pagedjs_pages'); if (!p) return;
@@ -248,7 +303,7 @@ window.addEventListener('message', e => {
   buf.classList.remove('hide'); act.classList.add('hide');
   buf.removeAttribute('aria-hidden'); act.setAttribute('aria-hidden', 'true');
   [act, buf] = [buf, act];
-  breaks = e.data.brk || []; drawMarks();
+  breaks = e.data.brk || []; paginate();
   $('st').textContent = 'Klar';
   $('pg').textContent = e.data.tot + (e.data.tot === 1 ? ' side' : ' sider');
 });
@@ -278,15 +333,15 @@ document.querySelector('.tools').addEventListener('click', e => {
 
 $('srcBtn').addEventListener('click', () => {
   const on = src.hidden;
-  if (on) src.value = ed.innerHTML; else ed.innerHTML = src.value;
+  if (on) src.value = cleanHtml(); else ed.innerHTML = src.value;
   src.hidden = !on; sheet.hidden = on;
   $('srcBtn').setAttribute('aria-pressed', on);
   (on ? src : ed).focus();
-  if (!on) { fitEditor(); sched(); }
+  if (!on) { breaks = []; fitEditor(); sched(); }
 });
 
-ed.addEventListener('input', () => { drawMarks(); sched(); });
-src.addEventListener('input', () => { ed.innerHTML = src.value; sched(); });
+ed.addEventListener('input', () => { drawChrome(); sched(); });
+src.addEventListener('input', () => { ed.innerHTML = src.value; breaks = []; sched(); });
 document.querySelectorAll('.grid input').forEach(el => el.addEventListener('input', () => { styleEditor(); sched(); }));
 
 styleEditor();
