@@ -191,6 +191,39 @@ Hentet fra npm-registeret og GitHub 3. desember 2026.
 - **Ytelsen er grei, men ikke inkrementell.** Paged.js deler hele dokumentet på nytt ved hver endring. 28 sider tok rundt 0,9 s i testen (funn 12). Det merkes først på lange dokumenter og trege maskiner, og er ikke målt på ekte enheter.
 - **Avhengigheten kan byttes ut.** Editoren trenger bare listen over sideskift. Kommer den fra noe annet, for eksempel en tjeneste som bruker samme motor som PDF-en, kan Paged.js tas ut uten at editoren endres.
 
+### Alternativer
+
+| | Vedlikehold | Lisens | Passer her? |
+|---|---|---|---|
+| Vivliostyle.js | Aktivt (`@vivliostyle/viewer` 2.44 og nyere) | AGPL-3.0 | Teknisk det nærmeste. AGPL krever i praksis at egen kildekode åpnes når det brukes i en nettjeneste, så det må avklares juridisk. |
+| Paged.js 0.5 beta | Litt aktivitet, ingen stabil utgave | MIT | Samme bibliotek, uferdig. |
+| Prince, PDFreactor, WeasyPrint m.fl. | Aktivt | Kommersiell / BSD | Nei. De lager PDF på server med egen motor, gir ingen visning i nettleseren og ville erstattet Syncfusion. |
+
+Nettleseren deler bare i sider ved utskrift, aldri på skjerm. Noe må derfor levere sideskiftene til editoren: et bibliotek som Paged.js, Syncfusion selv (PDF på server, fasiten, men en serverrunde per endring) eller egen sidedeling. En mellomting er Paged.js mens man skriver og Syncfusion som kontroll ved lagring.
+
+### Syncfusion 34 og Chromium
+
+Syncfusion 34 (2026 Volume 2) følger med en ny Chromium. Tallene er fra Syncfusions utgivelsesnotater, slått opp 3. desember 2026:
+
+| Syncfusion | Blink/Chromium |
+|---|---|
+| før 34.1.29 | 140 |
+| 34.1.29 | 147 |
+| 34.1.32 | 149 |
+| 34.2.5 | 151 |
+
+Nøyaktig delversjon avgjør altså motoren, og `BlinkPath` kan peke på en annen Chromium enn den som følger med. Sjekk hva som faktisk kjører.
+
+Alle disse er nyere enn Chrome 131 (november 2024). Det betyr at PDF-motoren selv kan dette, uten Paged.js:
+
+- **Margbokser i `@page`** (`@top-center` osv.) med tekst og sidetall (`counter(page)`, `counter(pages)`). Kom i Chrome 131.
+- **Bedre sidedeling** av tabeller, flex og grid ved utskrift (ny motor fra rundt Chrome 108).
+- **Enker og horunger** (`widows`, `orphans`), som Paged.js mangler.
+
+Fortsatt ikke i Chromium: HTML-elementer som topptekst (`position: running()`), fotnoter og sidehenvisninger.
+
+Følgen for poc-en: Paged.js gjør sidedelingen selv og bruker ikke noe av dette. Chromium er blitt bedre til nettopp det Paged.js etterligner, så avstanden mellom forutsigelsen og PDF-en kan øke. Det styrker behovet for å sammenligne mot en ekte Syncfusion-PDF før det bygges videre.
+
 ## Sikkerhet: bare `<body>`-innhold, ingen skript
 
 Dokumentmotoren tillater bare innhold i `<body>`, og skript skal forhindres – både i filarkivet og i webappen. `<style>` i innholdet støttes. Dette er forenlig med poc-en:
